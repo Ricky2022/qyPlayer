@@ -16,7 +16,8 @@ import {planPackageWithTitle, type MusicEntry} from "./buildPackage";
 import {describeBuildError, describeFileError} from "./describe";
 import {addCover} from "./cover";
 import {useDraftAutosave} from "./draft/useDraftAutosave";
-import {ConfirmDialog, MessageDialog, ProgressDialog} from "./Dialogs";
+import {ConfirmDialog, ExportOptionsDialog, MessageDialog, ProgressDialog} from "./Dialogs";
+import {openExportDestination} from "./export/destination";
 import {MOBILE_MAX_BYTES, exceedsMobileLimit, mobileSizeLevel} from "./environment";
 import {classifyDrop} from "./editor/drop";
 import {editorMediaFromImport} from "./editor/fromImport";
@@ -51,6 +52,7 @@ import {
     setDuckMusic,
     setLook,
     setMusic,
+    setMusicStart,
     setMusicVolume,
     setSeed,
     setShowTitle,
@@ -66,7 +68,7 @@ import {
 } from "./editor/state";
 import {browserExportCheckEnv, findUndecodable} from "./export/plan";
 import {exportMp4, type ExportProgress} from "./export/run";
-import {LONG_EXPORT_SECONDS} from "./export/spec";
+import {LONG_EXPORT_SECONDS, type ExportResolution} from "./export/spec";
 import {formatDuration, safeFileName, sortByCapturedAt} from "./files";
 import {ImportError, importMedia, importMusic} from "./importers";
 import {MenuBar, type BarCommand, type MenuGroup} from "./MenuBar";
@@ -250,6 +252,7 @@ export const CreatorApp = function CreatorApp() {
     const [savedNote, setSavedNote] = useState<string | null>(null);
     const [progress, setProgress] = useState<TranscodeProgress | null>(null);
     const [exportProgress, setExportProgress] = useState<ExportProgress | null>(null);
+    const [exportOptionsOpen, setExportOptionsOpen] = useState(false);
     const saveAbort = useRef<AbortController | null>(null);
     const transcodeCache = useRef(new TranscodeCache());
     const [aboutOpen, setAboutOpen] = useState(false);
@@ -270,7 +273,7 @@ export const CreatorApp = function CreatorApp() {
     const dirty = isDirty(editor);
     const draft = useDraftAutosave(doc, dirty, !transcodeSetting.mobile, {onQuota: () => setErrorMessage(t("draftQuota"))});
     // eslint-disable-next-line @stylistic/max-len
-    const modalOpen = confirmation !== null || errorMessage !== null || savedNote !== null || progress !== null || exportProgress !== null || aboutOpen || framing !== null || draft.offer !== null;
+    const modalOpen = confirmation !== null || errorMessage !== null || savedNote !== null || progress !== null || exportProgress !== null || exportOptionsOpen || aboutOpen || framing !== null || draft.offer !== null;
 
     // 转码开关关闭时丢弃转码缓存（5.5）
     useEffect(() => {
@@ -307,10 +310,10 @@ export const CreatorApp = function CreatorApp() {
         }
     }, [applyTitle, doc.title, doc.subtitle, result]);
 
-    // 音量改了（包括撤销重做）直接更新预览的清单，拖滑块时边播边听
+    // 音量或配乐起点改了（包括撤销重做）直接更新预览的清单，拖滑块时边播边听
     useEffect(() => {
-        applyAudio(doc.musicVolume, doc.videoVolume, doc.duckMusic);
-    }, [applyAudio, doc.musicVolume, doc.videoVolume, doc.duckMusic, result]);
+        applyAudio(doc.musicVolume, doc.videoVolume, doc.duckMusic, doc.musicStart);
+    }, [applyAudio, doc.musicVolume, doc.videoVolume, doc.duckMusic, doc.musicStart, result]);
 
     // 预览重新生成后停留在选中的页（docs/dev-0.4.1.md 7）
     useEffect(() => {
@@ -477,7 +480,7 @@ export const CreatorApp = function CreatorApp() {
                 failedToTranscode = outcome.failed;
             }
             setProgress(null);
-            ({manifest, files} = await addCover(manifest, files));
+            ({manifest, files} = await addCover(manifest, files, current.coverPageIndex));
             const blob = await writePackage(manifest, files);
             const fileName = safeFileName(manifest.title, t("defaultTitleWord"));
             let saved: boolean;
@@ -507,8 +510,14 @@ export const CreatorApp = function CreatorApp() {
         }
     };
 
-    /** 导出 MP4（10）：用当前编辑内容生成与预览相同的影片，检查素材能解码后逐帧渲染和编码 */
-    const exportMovie = async (confirmedLong = false): Promise<void> => {
+    /**
+     * 导出 MP4（10 / P1-4）：先选分辨率；能边写盘则先选路径再编码；
+     * 否则退回内存导出（长片仍要确认），最后 saveBlob。
+     */
+    const exportMovie = async (options: {
+        resolution: ExportResolution;
+        confirmedLong?: boolean;
+    }): Promise<void> => {
         if (busyRef.current) {
             return;
         }
@@ -521,12 +530,18 @@ export const CreatorApp = function CreatorApp() {
             const current = currentDoc(editorRef.current);
             const music = await resolveMusic(current.music);
             const {opened, manifest} = await createPreviewPackage(current, {...music && {music}, defaultTitleWord: t("defaultTitleWord")});
-            if (!confirmedLong && manifest.duration > LONG_EXPORT_SECONDS) {
+            const fileName = safeFileName(manifest.title, t("defaultTitleWord"), ".mp4");
+            const destination = await openExportDestination(fileName);
+            if (destination === null) {
+                announce(t("statusExportCanceled"));
+                return;
+            }
+            if (destination.kind === "memory" && options.confirmedLong !== true && manifest.duration > LONG_EXPORT_SECONDS) {
                 setConfirmation({
                     message: t("exportLongMessage", {duration: formatDuration(manifest.duration)}),
                     confirmLabel: t("exportLongContinue"),
                     // eslint-disable-next-line no-void
-                    onConfirm: () => void exportMovie(true),
+                    onConfirm: () => void exportMovie({resolution: options.resolution, confirmedLong: true}),
                 });
                 return;
             }
@@ -542,9 +557,19 @@ export const CreatorApp = function CreatorApp() {
                 return;
             }
             setExportProgress({fraction: 0});
-            const blob = await exportMp4({manifest, readBlob: opened.readBlob, signal: controller.signal, onProgress: setExportProgress});
+            const blob = await exportMp4({
+                manifest,
+                readBlob: opened.readBlob,
+                signal: controller.signal,
+                onProgress: setExportProgress,
+                resolution: options.resolution,
+                destination,
+            });
             setExportProgress(null);
-            const fileName = safeFileName(manifest.title, t("defaultTitleWord"), ".mp4");
+            if (blob === null) {
+                announce(t("statusExported", {name: fileName}));
+                return;
+            }
             let saved: boolean;
             try {
                 saved = await saveBlob(blob, fileName);
@@ -618,10 +643,13 @@ export const CreatorApp = function CreatorApp() {
             case "exportMp4":
                 // 导入的音乐在导出前同样提示确认使用权（5.6）
                 if (needsMusicRightsConfirm(currentDoc(editorRef.current).music)) {
-                    // eslint-disable-next-line no-void
-                    setConfirmation({message: t("musicRightsMessage"), confirmLabel: t("musicRightsContinueExport"), onConfirm: () => void exportMovie()});
+                    setConfirmation({
+                        message: t("musicRightsMessage"),
+                        confirmLabel: t("musicRightsContinueExport"),
+                        onConfirm: () => setExportOptionsOpen(true),
+                    });
                 } else {
-                    void exportMovie();
+                    setExportOptionsOpen(true);
                 }
                 break;
             case "undo":
@@ -809,6 +837,7 @@ export const CreatorApp = function CreatorApp() {
                     controller={result.controller}
                     pages={stripPages}
                     selected={selected}
+                    coverPageIndex={doc.coverPageIndex}
                     draggable={desktopLayout}
                     onSelect={selectPage}
                     onMove={(from, to) => onPageAction({kind: "movePage", from, to})}
@@ -864,6 +893,7 @@ export const CreatorApp = function CreatorApp() {
             onLength={(length) => applyFilm((state) => setLength(state, length))}
             onMusic={(music) => apply((state) => setMusic(state, music))}
             onMusicVolume={(volume, at) => apply((state) => setMusicVolume(state, volume, at))}
+            onMusicStart={(seconds, at, duration) => apply((state) => setMusicStart(state, seconds, at, duration))}
             onVideoVolume={(volume, at) => apply((state) => setVideoVolume(state, volume, at))}
             onDuckMusic={(duck) => apply((state) => setDuckMusic(state, duck))}
             onPickMusic={() => musicInput.current?.click()}
@@ -885,6 +915,7 @@ export const CreatorApp = function CreatorApp() {
             // eslint-disable-next-line @typescript-eslint/strict-boolean-expressions
             actualDuration={(selected !== null && result?.manifest.pages[selected]?.duration) || 4}
             aspect={pageAspect}
+            coverPageIndex={doc.coverPageIndex}
             mediaOf={(key) => {
                 const m = mediaByKey.get(key);
                 return m && {name: m.fileName, url: urlFor(m), video: m.type === "video", duration: m.duration ?? 0, hasAudio: m.hasAudio === true};
@@ -1064,6 +1095,15 @@ export const CreatorApp = function CreatorApp() {
                         const {onConfirm} = confirmation;
                         setConfirmation(null);
                         onConfirm();
+                    }}
+                />
+            )}
+            {exportOptionsOpen && (
+                <ExportOptionsDialog
+                    onCancel={() => setExportOptionsOpen(false)}
+                    onChoose={(resolution) => {
+                        setExportOptionsOpen(false);
+                        void exportMovie({resolution});
                     }}
                 />
             )}

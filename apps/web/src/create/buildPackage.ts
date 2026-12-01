@@ -1,5 +1,6 @@
-import {CANVAS_SIZE, defaultAspectRatio, generateManifest, planPages, type AspectRatio, type AssetSource, type Manifest, type Look, type MediaInput, type PagePlan, type TransitionChoice} from "@qyplayer/core";
+import {CANVAS_SIZE, defaultAspectRatio, generateManifest, planPages, type AspectRatio, type AssetSource, type CaptionInput, type Manifest, type Look, type MediaInput, type PagePlan, type TransitionChoice} from "@qyplayer/core";
 import {writePackage} from "@qyplayer/qyp";
+import {captionAssetId, captionPath, clampCaptionText, renderCaption, type CaptionRequest} from "./caption";
 import {extensionForMimeType} from "./mediaType";
 import {TITLE_ASSET_ID, TITLE_PATH, renderTitleCard, type TitleCardRequest} from "./titleCard";
 
@@ -60,12 +61,18 @@ export interface BuildOptions {
     musicVolume?: number;
     /** 有声视频页上配乐的增益（0 到 1），写进 bgm.duck；缺省 1 */
     duck?: number;
+    /** 配乐起点（秒），写进 bgm.start；缺省 0 */
+    musicStart?: number;
+    /** 封面页下标（0 起），写进 generator.coverPageIndex；缺省不写（第 0 页） */
+    coverPageIndex?: number | null;
     /** 缺省时用生成器的默认标题。空字符串写进清单，并且不画片头 */
     title?: string;
     /** 副标题；写进清单，用于重新打开时还原 */
     subtitle?: string;
     /** 画好的片头标题图片（与画布同尺寸的透明 PNG）；缺省则影片没有片头标题 */
     titleImage?: Blob;
+    /** 已画好的每页说明图片，键是页下标；缺省或某页无条目则该页没有说明 */
+    captionImages?: ReadonlyMap<number, Blob>;
     /** 默认标题里“日期 + 词”的词，界面按语言传入 */
     defaultTitleWord?: string;
 }
@@ -148,6 +155,8 @@ export const planPackage = function planPackage(options: BuildOptions): {
             ...options.music.license !== undefined && {license: options.music.license},
             ...options.musicVolume !== undefined && {volume: options.musicVolume},
             ...options.duck !== undefined && {duck: options.duck},
+            // 总是写出来：重新打开时还原；按曲长截断，至少留 1 秒可播
+            start: Math.max(0, Math.min(options.musicStart ?? 0, Math.max(0, Math.floor(options.music.duration) - 1))),
         };
     }
 
@@ -155,13 +164,28 @@ export const planPackage = function planPackage(options: BuildOptions): {
     const title = options.title?.trim() ?? "";
     const subtitle = options.subtitle?.trim();
     const aspectRatio = aspectOf(options);
+    const canvasSize = CANVAS_SIZE[aspectRatio];
     if (options.titleImage) {
         files.push({path: TITLE_PATH, data: options.titleImage});
+    }
+    const captions = new Map<number, CaptionInput>();
+    if (options.captionImages && options.pages) {
+        for (const [index, blob] of options.captionImages) {
+            const text = clampCaptionText(options.pages[index]?.caption ?? "");
+            if (text === "") {
+                continue;
+            }
+            const id = captionAssetId(index);
+            const src = captionPath(index);
+            files.push({path: src, data: blob});
+            captions.set(index, {id, src, mimeType: "image/png", ...canvasSize, text});
+        }
     }
     const manifest = generateManifest({
         media,
         aspectRatio,
-        ...options.titleImage && {titleCard: {id: TITLE_ASSET_ID, src: TITLE_PATH, mimeType: "image/png", ...CANVAS_SIZE[aspectRatio]}},
+        ...options.titleImage && {titleCard: {id: TITLE_ASSET_ID, src: TITLE_PATH, mimeType: "image/png", ...canvasSize}},
+        ...captions.size > 0 && {captions},
         // eslint-disable-next-line @typescript-eslint/strict-boolean-expressions
         ...subtitle && {subtitle},
         templateId: options.templateId,
@@ -181,32 +205,55 @@ export const planPackage = function planPackage(options: BuildOptions): {
     if (options.pages && manifest.generator) {
         manifest.generator.plan = options.pages;
     }
+    // 封面页：仅在用户选过时写入；缺省表示第 0 页
+    if (manifest.generator && options.coverPageIndex !== undefined && options.coverPageIndex !== null) {
+        manifest.generator.coverPageIndex = options.coverPageIndex;
+    }
     return {manifest, files};
 };
 
 /** 画片头标题图片的函数；测试里可以换成假的 */
 export type RenderTitleImage = (request: TitleCardRequest) => Promise<Blob>;
+/** 画每页说明图片的函数；测试里可以换成假的 */
+export type RenderCaptionImage = (request: CaptionRequest) => Promise<Blob>;
 
 /**
- * 同 planPackage，但 show 为 true 时先生成一次清单得到最终标题和画布尺寸，
- * 据此画出标题图片再生成第二次。两次的排版相同（标题图片不影响随机数），只有第二次放进了标题。
+ * 同 planPackage，但按需先量一次画布尺寸，再画片头标题和每页说明，最后生成带图片的清单。
+ * 没勾选标题或标题为空时不放片头图；说明文字为空的页不生成图片。
  */
 export const planPackageWithTitle = async function planPackageWithTitle(
     options: BuildOptions,
     show: boolean,
     render: RenderTitleImage = renderTitleCard,
+    renderPageCaption: RenderCaptionImage = renderCaption,
 ): Promise<{
     manifest: Manifest;
     files: BlobFile[];
 }> {
     const first = planPackage(options);
-    // 没勾选，或标题是空的：清单里不放片头图。预览里已有的图由调用方重画成空白
-    if (!show || first.manifest.title.trim() === "") {
+    const {width, height} = first.manifest.canvas;
+    const needTitle = show && first.manifest.title.trim() !== "";
+    const captionImages = new Map<number, Blob>();
+    if (options.pages) {
+        for (const [index, page] of options.pages.entries()) {
+            const text = clampCaptionText(page.caption ?? "");
+            if (text === "") {
+                continue;
+            }
+            captionImages.set(index, await renderPageCaption({text, width, height}));
+        }
+    }
+    if (!needTitle && captionImages.size === 0) {
         return first;
     }
-    const {width, height} = first.manifest.canvas;
-    const titleImage = await render({title: first.manifest.title, subtitle: first.manifest.subtitle ?? "", width, height});
-    return planPackage({...options, titleImage});
+    const titleImage = needTitle
+        ? await render({title: first.manifest.title, subtitle: first.manifest.subtitle ?? "", width, height})
+        : undefined;
+    return planPackage({
+        ...options,
+        ...titleImage && {titleImage},
+        ...captionImages.size > 0 && {captionImages},
+    });
 };
 
 /** 按列表顺序生成清单并打成 .qyp */

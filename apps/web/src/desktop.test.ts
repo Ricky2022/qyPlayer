@@ -3,7 +3,7 @@ import {afterEach, describe, expect, it, vi} from "vitest";
 const invoke = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({invoke}));
 
-const {isDesktop, readInitialFile, saveBlob} = await import("./desktop");
+const {isDesktop, readInitialFile, saveBlob, beginExportMp4} = await import("./desktop");
 
 const setDesktop = function setDesktop(on: boolean): void {
     if (on) {
@@ -68,5 +68,21 @@ describe("saveBlob（桌面）", () => {
         setDesktop(true);
         invoke.mockResolvedValueOnce(false);
         await expect(saveBlob(new Blob(["x"]), "a.qyp")).resolves.toBe(false);
+    });
+});
+
+describe("beginExportMp4", () => {
+    it("网页里返回 null（不支持桌面流式命令）", async () => {
+        setDesktop(false);
+        await expect(beginExportMp4("a.mp4")).resolves.toBeNull();
+        expect(invoke).not.toHaveBeenCalled();
+    });
+
+    it("桌面选了路径返回 true，取消返回 false", async () => {
+        setDesktop(true);
+        invoke.mockResolvedValueOnce(true);
+        await expect(beginExportMp4("a.mp4")).resolves.toBe(true);
+        invoke.mockResolvedValueOnce(false);
+        await expect(beginExportMp4("a.mp4")).resolves.toBe(false);
     });
 });

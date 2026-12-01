@@ -1,5 +1,5 @@
 import {createUseStyles} from "react-jss";
-import {defaultLayout, type AspectRatio} from "@qyplayer/core";
+import {MAX_CAPTION_LENGTH, defaultLayout, type AspectRatio} from "@qyplayer/core";
 import {useI18n, type MessageKey} from "../i18n";
 import {theme} from "../ui/theme";
 import type {PageAction} from "./editor/pageActions";
@@ -28,6 +28,19 @@ const useStyles = createUseStyles({
     slider: {width: "100%", minHeight: 28},
     value: {fontSize: 13, color: theme.muted, fontVariantNumeric: "tabular-nums"},
     hint: {margin: "4px 0 0", fontSize: 12, color: theme.muted},
+    textInput: {
+        width: "100%",
+        minHeight: 36,
+        padding: "6px 8px",
+        borderRadius: 6,
+        border: `1px solid ${theme.border}`,
+        background: theme.surface,
+        color: theme.text,
+        font: "inherit",
+        boxSizing: "border-box",
+        "&:focus-visible": {outline: `2px solid ${theme.accent}`},
+    },
+    captionMeta: {display: "flex", justifyContent: "flex-end", marginTop: 4, fontSize: 12, color: theme.muted, fontVariantNumeric: "tabular-nums"},
     item: {display: "flex", flexDirection: "column", gap: 6, padding: 8, marginBottom: 8, border: `1px solid ${theme.border}`, borderRadius: 8, background: theme.surface},
     itemHead: {display: "flex", alignItems: "center", gap: 8, minWidth: 0},
     thumb: {flex: "none", width: 44, height: 44, objectFit: "cover", borderRadius: 4, background: "#1b2230"},
@@ -72,6 +85,8 @@ interface PagePanelProps {
     actualDuration: number;
     /** 画面比例（已解析），决定各张数的默认版式 */
     aspect: AspectRatio;
+    /** 封面页下标；null 表示默认第 0 页 */
+    coverPageIndex: number | null;
     mediaOf: (key: number) => PageMediaInfo | undefined;
     ctx: PageContext;
     onAction: (action: PageAction) => void;
@@ -153,7 +168,8 @@ const ClipControls = function ClipControls({index, page, total, actualDuration, 
 };
 
 /** “本页”面板（docs/dev-0.4.1.md 7）：按页的类型（单张、拼图、视频）显示适用的控件 */
-export const PagePanel = function PagePanel({index, pages, actualDuration, aspect, mediaOf, ctx, onAction, onFrame}: PagePanelProps) {
+// eslint-disable-next-line @stylistic/max-len
+export const PagePanel = function PagePanel({index, pages, actualDuration, aspect, coverPageIndex, mediaOf, ctx, onAction, onFrame}: PagePanelProps) {
     const classes = useStyles();
     const {t} = useI18n();
     const page = index === null ? undefined : pages[index];
@@ -168,6 +184,8 @@ export const PagePanel = function PagePanel({index, pages, actualDuration, aspec
     const count = page.items.length;
     const isVideo = ctx.isVideo(page.items[0]!.key);
     const kind = isVideo ? t("pageKindVideo") : count > 1 ? t("pageKindCollage", {count}) : t("pageKindPhoto");
+    const resolvedCover = coverPageIndex ?? 0;
+    const isCover = index === resolvedCover;
     const act = (action: PageAction): void => onAction(action);
     const fixedSeconds = page.duration;
     const auto = fixedSeconds === undefined;
@@ -180,6 +198,21 @@ export const PagePanel = function PagePanel({index, pages, actualDuration, aspec
         <div className={classes.panel}>
             <h2 className={classes.title}>{t("pageTitle", {page: index + 1, total: pages.length})}</h2>
             <p className={classes.kind}>{kind}</p>
+
+            <fieldset className={classes.section}>
+                <legend className={classes.legend}>{t("pageCaption")}</legend>
+                <input
+                    className={classes.textInput}
+                    type="text"
+                    value={page.caption ?? ""}
+                    maxLength={MAX_CAPTION_LENGTH}
+                    placeholder={t("pageCaptionPlaceholder")}
+                    aria-label={t("pageCaption")}
+                    onChange={(event) => act({kind: "caption", index, text: event.target.value, at: Date.now()})}
+                />
+                <div className={classes.captionMeta}>{t("pageCaptionCount", {count: Array.from(page.caption ?? "").length, max: MAX_CAPTION_LENGTH})}</div>
+                <p className={classes.hint}>{t("pageCaptionHint")}</p>
+            </fieldset>
 
             {/* eslint-disable-next-line @stylistic/max-len */}
             {videoInfo && videoInfo.duration > 0 && <ClipControls index={index} page={page} total={videoInfo.duration} actualDuration={actualDuration} onAction={act} />}
@@ -330,10 +363,19 @@ export const PagePanel = function PagePanel({index, pages, actualDuration, aspec
                     <button className={classes.small} disabled={mergeWithNext(pages, ctx, index) === null} onClick={() => act({kind: "merge", index})}>
                         {t("pageMerge")}
                     </button>
+                    <button
+                        className={classes.small}
+                        disabled={isCover}
+                        aria-pressed={isCover}
+                        onClick={() => act({kind: "setCover", index})}
+                    >
+                        {isCover ? t("pageCoverCurrent") : t("pageSetCover")}
+                    </button>
                     <button className={`${classes.small} ${classes.danger}`} onClick={() => act({kind: "removePage", index})}>
                         {t("pageDelete")}
                     </button>
                 </div>
+                <p className={classes.hint}>{t("pageCoverNote")}</p>
                 <p className={classes.hint}>{t("pageDeleteNote")}</p>
             </fieldset>
         </div>

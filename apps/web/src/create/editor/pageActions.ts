@@ -1,5 +1,6 @@
 // 页面条和“本页”面板发出的操作：一个操作对应编辑状态上的一步（docs/dev-0.4.1.md 7）。
 import type {Crop, KenBurns, PagePlan} from "@qyplayer/core";
+import {clampCaptionText} from "../caption";
 import {
     MAX_PAGE_SECONDS,
     MIN_PAGE_SECONDS,
@@ -13,7 +14,15 @@ import {
     updatePage,
     type EditorPage,
 } from "./pages";
-import {editPages, removePage, type EditorState} from "./state";
+import {
+    coverAfterMerge,
+    coverAfterMove,
+    coverAfterSplit,
+    editPages,
+    removePage,
+    setCoverPageIndex,
+    type EditorState,
+} from "./state";
 
 export type PageAction =
     | {
@@ -90,7 +99,27 @@ export type PageAction =
         kind: "mute";
         index: number;
         muted: boolean;
+    }
+  /** 本页说明文字；空字符串表示清除。at 用于合并连续输入 */
+    | {
+        kind: "caption";
+        index: number;
+        text: string;
+        at: number;
+    }
+  /** 把本页设为封面；已是封面时不变 */
+    | {
+        kind: "setCover";
+        index: number;
     };
+
+/** 在同一步里改封面下标，不另开撤销记录 */
+const patchCover = function patchCover(prev: EditorState, next: EditorState, coverPageIndex: number | null): EditorState {
+    if (next === prev || next.present.doc.coverPageIndex === coverPageIndex) {
+        return next;
+    }
+    return {...next, present: {...next.present, doc: {...next.present.doc, coverPageIndex}}};
+};
 
 export interface ActionResult {
     state: EditorState;
@@ -117,7 +146,11 @@ export const applyPageAction = function applyPageAction(state: EditorState, acti
     switch (action.kind) {
         case "movePage": {
             const next = editPages(state, (pages) => movePage(pages, action.from, action.to));
-            return next === state ? {state} : {state: next, select: action.to};
+            if (next === state) {
+                return {state};
+            }
+            const cover = coverAfterMove(state.present.doc.coverPageIndex, action.from, action.to);
+            return {state: patchCover(state, next, cover), select: action.to};
         }
         case "removePage": {
             const next = removePage(state, action.index);
@@ -126,6 +159,10 @@ export const applyPageAction = function applyPageAction(state: EditorState, acti
             }
             const left = pagesOf(next)?.length;
             return left === undefined ? {state: next} : {state: next, select: Math.min(action.index, left - 1)};
+        }
+        case "setCover": {
+            const next = setCoverPageIndex(state, action.index);
+            return {state: next};
         }
         case "duration":
             return {
@@ -155,8 +192,11 @@ export const applyPageAction = function applyPageAction(state: EditorState, acti
             if (next === state) {
                 return {state};
             }
-            const select = key === undefined ? undefined : pageOfKey(next, key);
-            return select === undefined ? {state: next} : {state: next, select};
+            const withCover = action.kind === "split"
+                ? patchCover(state, next, coverAfterSplit(state.present.doc.coverPageIndex, action.index))
+                : next;
+            const select = key === undefined ? undefined : pageOfKey(withCover, key);
+            return select === undefined ? {state: withCover} : {state: withCover, select};
         }
         case "framing":
             return {
@@ -177,9 +217,25 @@ export const applyPageAction = function applyPageAction(state: EditorState, acti
             };
         case "mute":
             return {state: editPages(state, (pages) => updateItem(pages, action.index, 0, {muted: action.muted ? true : undefined}))};
+        case "caption": {
+            const text = clampCaptionText(action.text);
+            return {
+                state: editPages(
+                    state,
+                    (pages) => updatePage(pages, action.index, {caption: text === "" ? undefined : text}),
+                    {key: `caption:${action.index}`, at: action.at},
+                ),
+            };
+        }
         case "merge": {
             const next = editPages(state, (pages, ctx) => mergeWithNext(pages, ctx, action.index));
-            return next === state ? {state} : {state: next, select: action.index};
+            if (next === state) {
+                return {state};
+            }
+            return {
+                state: patchCover(state, next, coverAfterMerge(state.present.doc.coverPageIndex, action.index)),
+                select: action.index,
+            };
         }
     }
 };

@@ -4,8 +4,8 @@ import type {Direction, Fit, Frame, Item, Manifest, Motion, Page} from "./manife
 export type Rect = Frame;
 
 export interface Layer {
-    /** 特殊图层：backdrop 是页的模糊背景（铺满画面，由渲染器模糊并压暗）；title 是片头标题图片（盖满画布，画在滤镜之后）；缺省为普通素材层 */
-    role?: "backdrop" | "title";
+    /** 特殊图层：backdrop 是页的模糊背景；title 是片头标题；caption 是每页说明（二者都盖满画布、画在滤镜之后）；缺省为普通素材层 */
+    role?: "backdrop" | "title" | "caption";
     pageId: string;
     assetId: string;
     kind: "image" | "video";
@@ -247,6 +247,31 @@ const pageLayers = function pageLayers(
         }
         layers.unshift(backdrop);
     }
+
+    // 格式 0.5：页说明。相对页内时间淡入淡出，不透明度再乘整页变换；几何上仍盖满画布（与 title 相同，渲染器不按 rect 变形）
+    const caption = page.caption;
+    if (caption) {
+        const fadeIn = caption.fadeIn > 0 ? pageTime / caption.fadeIn : 1;
+        const fadeOut = caption.fadeOut > 0 ? (page.duration - pageTime) / caption.fadeOut : 1;
+        const opacity = Math.min(1, fadeIn, fadeOut) * pageTransform.opacity;
+        if (opacity > 0) {
+            const layer: Layer = {
+                role: "caption",
+                pageId: page.id,
+                assetId: caption.assetId,
+                kind: "image",
+                fit: "cover",
+                clip: FULL_CANVAS,
+                rect: FULL_CANVAS,
+                opacity,
+            };
+            // eslint-disable-next-line @typescript-eslint/strict-boolean-expressions
+            if (pageTransform.rotation) {
+                layer.rotation = pageTransform.rotation;
+            }
+            layers.push(layer);
+        }
+    }
     return layers;
 };
 
@@ -414,7 +439,7 @@ export const bgmGainAt = function bgmGainAt(manifest: Manifest, t: number): numb
     return manifest.bgm ? bgmFadeGainAt(manifest, t) * bgmDuckAt(manifest, t) : 0;
 };
 
-/** 背景音乐在影片时间 t 应处的音频位置（秒）。循环时对音频时长取模；不循环且音频已播完返回 null。 */
+/** 背景音乐在影片时间 t 应处的音频位置（秒）。位置 = (bgm.start ?? 0) + 影片时间；循环时对曲长取模；不循环且已越过曲尾返回 null。 */
 export const bgmPositionAt = function bgmPositionAt(manifest: Manifest, t: number): number | null {
     const bgm = manifest.bgm;
     if (!bgm) {
@@ -425,11 +450,12 @@ export const bgmPositionAt = function bgmPositionAt(manifest: Manifest, t: numbe
         return null;
     }
     const time = Math.min(Math.max(t, 0), manifest.duration);
+    const position = (bgm.start ?? 0) + time;
     // eslint-disable-next-line @typescript-eslint/strict-boolean-expressions
     if (bgm.loop) {
-        return time % asset.duration;
+        return position % asset.duration;
     }
-    return time < asset.duration ? time : null;
+    return position < asset.duration ? position : null;
 };
 
 /** 视频原声每页开头淡入、结尾淡出的时长（秒，docs/dev-0.3.0.md T-21） */

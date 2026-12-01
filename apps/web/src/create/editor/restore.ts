@@ -166,10 +166,17 @@ export const restorePackage = async function restorePackage(opened: OpenedPackag
             showTitle: manifest.titleCard !== undefined,
             look: KNOWN_LOOKS.find((look) => look === manifest.look) ?? "original",
             musicVolume: manifest.bgm?.volume ?? 1,
+            musicStart: manifest.bgm?.start ?? 0,
             videoVolume: videoVolumeOf(manifest),
             // 旧包没有 duck：按新影片的默认打开压低；写过 duck 的包按它是否小于 1
             duckMusic: manifest.bgm?.duck === undefined ? true : manifest.bgm.duck < 1,
             seed,
+            coverPageIndex: (() => {
+                const index = generator?.coverPageIndex;
+                return typeof index === "number" && Number.isInteger(index) && index >= 0 && index < manifest.pages.length
+                    ? index
+                    : null;
+            })(),
             pages,
             music: await restoreMusic(opened, options.builtinTracks ?? BUILTIN_TRACKS),
         },

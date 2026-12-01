@@ -5,11 +5,34 @@ import {isDesktop} from "./desktop";
 /**
  * 是否运行在 Android 壳里。
  *
- * 手机上的行为（返回键逐级返回、播放时屏幕常亮、文件选择器不限类型）只在这里生效，
- * 网页版和 Windows 版不受影响。壳里跑的是系统 WebView，UA 里一定带 Android。
+ * 返回键逐级返回只在 Android 生效；网页版和 Windows 版不受影响。
+ * 壳里跑的是系统 WebView，UA 里一定带 Android。
  */
 export const isAndroidShell = function isAndroidShell(): boolean {
     return isDesktop() && typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
+};
+
+/** UA 是否像 iPhone / iPad（含 Safari 与 iOS Tauri 壳） */
+export const isAppleMobileUa = function isAppleMobileUa(ua: string = typeof navigator !== "undefined" ? navigator.userAgent : ""): boolean {
+    return /iPhone|iPad|iPod/i.test(ua);
+};
+
+/**
+ * 是否运行在手机壳里（Android 或 iOS）。
+ * 播放时常亮、文件选择器不限 `.qyp` 类型等行为在两端共用。
+ */
+export const isMobileShell = function isMobileShell(): boolean {
+    return isDesktop()
+        && typeof navigator !== "undefined"
+        && (/Android/i.test(navigator.userAgent) || isAppleMobileUa());
+};
+
+/**
+ * 是否要用 CSS `env(safe-area-inset-*)` 避开刘海 / Home 条。
+ * Android 壳已在 MainActivity 里把系统栏垫进 WebView，再加会双重留白；iPhone Safari 与 iOS 壳需要。
+ */
+export const needsCssSafeArea = function needsCssSafeArea(): boolean {
+    return typeof navigator !== "undefined" && isAppleMobileUa() && !isAndroidShell();
 };
 
 /** 返回键的处理者：返回 true 表示这一级已经处理，不再往上走 */
@@ -58,7 +81,7 @@ export const onBack = function onBack(handler: BackHandler): () => void {
  */
 export const useScreenWakeLock = function useScreenWakeLock(active: boolean): void {
     useEffect(() => {
-        if (!active || !isAndroidShell()) {
+        if (!active || !isMobileShell()) {
             return;
         }
         let sentinel: WakeLockSentinel | undefined;

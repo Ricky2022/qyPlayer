@@ -219,6 +219,21 @@
     }
   },
   {
+    "file": "valid-v05-basic.qyp",
+    "description": "格式 0.5 的完整示例：每页说明文字（pages[].caption）",
+    "expect": {
+      "ok": true
+    }
+  },
+  {
+    "file": "invalid-v05-caption-missing-asset.qyp",
+    "description": "格式 0.5：caption 引用不存在的素材",
+    "expect": {
+      "ok": false,
+      "code": "invalid-manifest"
+    }
+  },
+  {
     "file": "invalid-size-mismatch.qyp",
     "description": "manifest.json 在中央目录里记录的大小比实际多 1 字节（声明体积与实际不符）",
     "expect": {

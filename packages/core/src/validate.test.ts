@@ -3,6 +3,7 @@ import example from "../../../spec/examples/example.manifest.json";
 import example01 from "../../../spec/examples/example-0.1.manifest.json";
 import example03 from "../../../spec/examples/example-0.3.manifest.json";
 import example04 from "../../../spec/examples/example-0.4.manifest.json";
+import example05 from "../../../spec/examples/example-0.5.manifest.json";
 import {checkPackagePath, referencedPaths, validateManifest, type Manifest} from "./index";
 
 /** 深拷贝示例清单后按需改动，得到一个只违反一条规则的不合法样本 */
@@ -116,9 +117,47 @@ describe("validateManifest: format 0.4", () => {
     });
 });
 
+describe("validateManifest: format 0.5", () => {
+    const mutated05 = (change: (m: any) => void) => {
+        const copy = JSON.parse(JSON.stringify(example05));
+        change(copy);
+        return copy;
+    };
+
+    it("accepts the 0.5 example with a page caption", () => {
+        const result = validateManifest(example05);
+        expect(result.errors).toEqual([]);
+        expect(result.ok).toBe(true);
+        expect(result.manifest?.pages[0]?.caption).toMatchObject({assetId: "c001", text: "出发那天"});
+    });
+
+    it("rejects a caption that points at a missing asset, a non-image, or fades past the page", () => {
+        expect(codes(mutated05((m) => m.pages[0].caption.assetId = "nope"))).toEqual(["unknown-reference"]);
+        expect(codes(mutated05((m) => m.pages[0].caption.assetId = "m004"))).toEqual(["wrong-asset-type"]);
+        expect(codes(mutated05((m) => {
+            m.pages[0].caption.fadeIn = 3;
+            m.pages[0].caption.fadeOut = 3;
+        }))).toEqual(["caption-fade-too-long"]);
+    });
+
+    it("allows bgm.start and P1-5 aspect ratios in the schema", () => {
+        expect(codes(mutated05((m) => m.bgm.start = 12))).toEqual([]);
+        expect(codes(mutated05((m) => {
+            m.canvas.aspectRatio = "1:1";
+            m.canvas.width = 1080;
+            m.canvas.height = 1080;
+        }))).toEqual([]);
+        expect(codes(mutated05((m) => {
+            m.canvas.aspectRatio = "4:3";
+            m.canvas.width = 1440;
+            m.canvas.height = 1080;
+        }))).toEqual([]);
+    });
+});
+
 describe("validateManifest: version and structure", () => {
     it("rejects a higher format version with a dedicated code", () => {
-        expect(codes(mutated((m) => m.formatVersion = "0.5"))).toEqual(["unsupported-version"]);
+        expect(codes(mutated((m) => m.formatVersion = "0.6"))).toEqual(["unsupported-version"]);
         expect(codes(mutated((m) => m.formatVersion = "1.0"))).toEqual(["unsupported-version"]);
     });
 
@@ -148,7 +187,7 @@ describe("validateManifest: version and structure", () => {
     });
 
     it("rejects a bad aspect ratio, bad color and out-of-range frame", () => {
-        expect(codes(mutated((m) => m.canvas.aspectRatio = "4:3"))).toContain("schema");
+        expect(codes(mutated((m) => m.canvas.aspectRatio = "21:9"))).toContain("schema");
         expect(codes(mutated((m) => m.canvas.background = "black"))).toContain("schema");
         expect(codes(mutated((m) => m.pages[0].items[0].frame.w = 1.2))).toContain("schema");
     });

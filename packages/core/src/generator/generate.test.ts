@@ -499,7 +499,7 @@ describe("generated manifests are valid", () => {
     it("passes validation across templates, ratios, seeds and mixed material", () => {
         let runs = 0;
         for (const t of TEMPLATES) {
-            for (const ratio of ["16:9", "9:16"] as const) {
+            for (const ratio of ["16:9", "9:16", "1:1", "4:3"] as const) {
                 for (let seed = 1; seed <= 12; seed++) {
                     const rng = createRng(seed * 31);
                     const n = 1 + Math.floor(rng.next() * 30);
@@ -516,7 +516,7 @@ describe("generated manifests are valid", () => {
                 }
             }
         }
-        expect(runs).toBe(72);
+        expect(runs).toBe(144);
     });
 
     it("handles the maximum number of media", () => {
@@ -543,6 +543,8 @@ describe("generated manifests are valid", () => {
     it("canvas matches the chosen ratio", () => {
         expect(gen({media: landscapePhotos(2), aspectRatio: "9:16"}).canvas).toEqual({aspectRatio: "9:16", width: 1080, height: 1920, background: "#000000", backdrop: "blur"});
         expect(gen({media: landscapePhotos(2)}).canvas).toMatchObject({aspectRatio: "16:9", width: 1920, height: 1080});
+        expect(gen({media: landscapePhotos(2), aspectRatio: "1:1"}).canvas).toMatchObject({aspectRatio: "1:1", width: 1080, height: 1080});
+        expect(gen({media: landscapePhotos(2), aspectRatio: "4:3"}).canvas).toMatchObject({aspectRatio: "4:3", width: 1440, height: 1080});
     });
 
     it("keeps optional asset fields (capture time, original, hasAudio)", () => {
@@ -575,10 +577,10 @@ describe("generateManifest errors", () => {
 });
 
 describe("素材信息和格式版本", () => {
-    it("写 formatVersion 0.4，素材和配乐都带 mimeType 和 source，且通过校验", () => {
+    it("写 formatVersion 0.5，素材和配乐都带 mimeType 和 source，且通过校验", () => {
         const converted: MediaInput = {...photo("m001", 2560, 1707, at(0)), mimeType: JPEG, source: {mimeType: "image/heic", transcoded: true}};
         const m = gen({media: [converted, video("m002", 5, at(1))], music: music(30)});
-        expect(m.formatVersion).toBe("0.4");
+        expect(m.formatVersion).toBe("0.5");
         expect(m.assets[0]).toMatchObject({mimeType: JPEG, source: {mimeType: "image/heic", transcoded: true}});
         expect(m.assets[1]).toMatchObject({mimeType: MP4, source: {mimeType: MP4, transcoded: false}});
         expect(m.assets[2]).toMatchObject({type: "audio", mimeType: M4A, source: {mimeType: M4A, transcoded: false}});
@@ -744,6 +746,25 @@ describe("指定转场（generator.transition）", () => {
         expect(() => gen({media: landscapePhotos(2), titleCard: {...card, id: "m000"}})).toThrowError(expect.objectContaining({code: "duplicate-media-id"}));
     });
 
+    it("每页说明：有文字的页写入 caption 与素材，空页不写；淡入淡出各 0.5 秒", () => {
+        const media = landscapePhotos(2);
+        const captions = new Map([
+            [0, {id: "c001", src: "media/c001.png", mimeType: "image/png", width: 1920, height: 1080, text: "  第一页  "}],
+        ]);
+        const m = gen({
+            media,
+            pages: [
+                {items: [{assetId: media[0]!.id}], caption: "第一页"},
+                {items: [{assetId: media[1]!.id}]},
+            ],
+            captions,
+        });
+        expect(m.pages[0]!.caption).toEqual({assetId: "c001", fadeIn: 0.5, fadeOut: 0.5, text: "第一页"});
+        expect(m.pages[1]!.caption).toBeUndefined();
+        expect(m.assets.find((a) => a.id === "c001")).toMatchObject({type: "image", src: "media/c001.png"});
+        expectValid(m);
+    });
+
     it("不认识的转场报 unknown-transition", () => {
         expect(() => gen({media: landscapePhotos(2), transition: "cube" as never})).toThrowError(expect.objectContaining({code: "unknown-transition"}));
     });
@@ -883,9 +904,16 @@ describe("混音（格式 0.4）", () => {
             ],
         });
         expect(m.videoVolume).toBe(1);
-        expect(m.bgm).toMatchObject({volume: 0.8, duck: 0.3});
+        expect(m.bgm).toMatchObject({volume: 0.8, duck: 0.3, start: 0});
         expect(m.pages[1]!.items[0]!.muted).toBe(true);
         expect(m.pages[0]!.items[0]).not.toHaveProperty("muted");
+        expectValid(m);
+    });
+
+    it("配乐起点写进 bgm.start；缺省 0", () => {
+        expect(gen({media: landscapePhotos(2), music: music(60)}).bgm).toMatchObject({start: 0});
+        const m = gen({media: landscapePhotos(2), music: {...music(60), start: 20}});
+        expect(m.bgm).toMatchObject({start: 20});
         expectValid(m);
     });
 

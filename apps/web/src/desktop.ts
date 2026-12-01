@@ -90,3 +90,37 @@ export const saveBlob = async function saveBlob(blob: Blob, fileName: string): P
     });
     return saved;
 };
+
+/**
+ * 桌面边写盘导出：弹出另存为，准备写入 `.part`。
+ * - `true`：已选路径，可开始 writeExportMp4
+ * - `false`：用户取消对话框
+ * - `null`：当前壳不支持该命令，调用方应退回内存导出
+ */
+export const beginExportMp4 = async function beginExportMp4(fileName: string): Promise<boolean | null> {
+    if (!isDesktop()) {
+        return null;
+    }
+    try {
+        return await invoke<boolean>("begin_export_mp4", {fileName});
+    } catch {
+        return null;
+    }
+};
+
+/** 向当前导出会话的 `.part` 写入一段数据（可随机偏移） */
+export const writeExportMp4 = async function writeExportMp4(position: number, data: Uint8Array): Promise<void> {
+    await invoke("write_export_mp4", data, {
+        headers: {"x-write-position": String(position)},
+    });
+};
+
+/** 导出成功：把 `.part` 改名为正式文件 */
+export const finishExportMp4 = async function finishExportMp4(): Promise<void> {
+    await invoke("finish_export_mp4");
+};
+
+/** 导出取消或失败：删掉 `.part`，不留下半截正式文件 */
+export const abortExportMp4 = async function abortExportMp4(): Promise<void> {
+    await invoke("abort_export_mp4");
+};

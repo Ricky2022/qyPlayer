@@ -1,13 +1,14 @@
+import {useEffect, useMemo} from "react";
 import {createUseStyles} from "react-jss";
 import {LENGTH_MIN_MEDIA, TEMPLATES, targetCount, type AspectRatio, type LengthChoice} from "@qyplayer/core";
 import {useI18n} from "../i18n";
 import {theme} from "../ui/theme";
 import type {MusicEntry} from "./buildPackage";
-import {BUILTIN_TRACKS} from "./builtinMusicInfo";
-import type {AspectChoice, EditorDoc, LookSetting, MusicChoice, TransitionSetting} from "./editor/state";
+import {BUILTIN_TRACKS, findBuiltinTrack} from "./builtinMusicInfo";
+import {maxMusicStart, type AspectChoice, type EditorDoc, type LookSetting, type MusicChoice, type TransitionSetting} from "./editor/state";
 import type {TranscodeNote} from "./environment";
 import {formatDuration} from "./files";
-import {useTrackPreview} from "./useTrackPreview";
+import {MUSIC_START_PREVIEW_ID, useTrackPreview} from "./useTrackPreview";
 
 const useStyles = createUseStyles({
     panel: {height: "100%", overflowY: "auto", boxSizing: "border-box", padding: "4px 14px 20px"},
@@ -107,6 +108,8 @@ interface SettingsPanelProps {
     onLength: (length: LengthChoice) => void;
     onMusic: (music: MusicChoice) => void;
     onMusicVolume: (volume: number, at: number) => void;
+    /** duration 是当前配乐时长，用于限制起点上限 */
+    onMusicStart: (seconds: number, at: number, duration: number) => void;
     onVideoVolume: (volume: number, at: number) => void;
     onDuckMusic: (duck: boolean) => void;
     onPickMusic: () => void;
@@ -115,10 +118,16 @@ interface SettingsPanelProps {
 
 /** 设置面板（3A.9）：标题、比例、模板、转场、配乐、换一版 */
 // eslint-disable-next-line @stylistic/max-len
-export const SettingsPanel = function SettingsPanel({doc, resolvedAspect, disabled, hasVideoSound, customMusic, placeholderTitle, transcode, onTranscode, onTitle, onSubtitle, onShowTitle, onAspect, onTemplate, onTransition, onLook, onLength, onMusic, onMusicVolume, onVideoVolume, onDuckMusic, onPickMusic, onReroll}: SettingsPanelProps) {
+export const SettingsPanel = function SettingsPanel({doc, resolvedAspect, disabled, hasVideoSound, customMusic, placeholderTitle, transcode, onTranscode, onTitle, onSubtitle, onShowTitle, onAspect, onTemplate, onTransition, onLook, onLength, onMusic, onMusicVolume, onMusicStart, onVideoVolume, onDuckMusic, onPickMusic, onReroll}: SettingsPanelProps) {
     const classes = useStyles();
     const {lang, t} = useI18n();
-    const ratioName = resolvedAspect === "16:9" ? t("makerLandscape") : t("makerPortrait");
+    const ratioName = resolvedAspect === "16:9"
+        ? t("makerLandscape")
+        : resolvedAspect === "9:16"
+            ? t("makerPortrait")
+            : resolvedAspect === "1:1"
+                ? t("makerSquare")
+                : t("makerFourThree");
     const aspects: {
         value: AspectChoice;
         label: string;
@@ -126,6 +135,8 @@ export const SettingsPanel = function SettingsPanel({doc, resolvedAspect, disabl
         {value: "auto", label: t("makerAspectAuto", {ratio: ratioName})},
         {value: "16:9", label: t("makerLandscape")},
         {value: "9:16", label: t("makerPortrait")},
+        {value: "1:1", label: t("makerSquare")},
+        {value: "4:3", label: t("makerFourThree")},
     ];
     const transitions: {
         value: TransitionSetting;
@@ -158,6 +169,24 @@ export const SettingsPanel = function SettingsPanel({doc, resolvedAspect, disabl
     const lengthLocked = doc.media.length < LENGTH_MIN_MEDIA;
     const preview = useTrackPreview();
     const pickedCustom = doc.music.kind === "custom" ? doc.music.entry : customMusic;
+    const builtin = doc.music.kind === "builtin" ? findBuiltinTrack(doc.music.trackId) : undefined;
+    const musicDuration = doc.music.kind === "custom"
+        ? doc.music.entry.duration
+        : builtin?.duration ?? 0;
+    const startMax = maxMusicStart(musicDuration);
+    const startValue = Math.min(doc.musicStart, startMax);
+    const customPreviewUrl = useMemo(() => pickedCustom ? URL.createObjectURL(pickedCustom.blob) : null, [pickedCustom]);
+    useEffect(() => () => {
+        if (customPreviewUrl !== null) {
+            URL.revokeObjectURL(customPreviewUrl);
+        }
+    }, [customPreviewUrl]);
+    const startPreviewUrl = doc.music.kind === "custom"
+        ? customPreviewUrl
+        : builtin !== undefined
+            ? new URL(builtin.path, document.baseURI).href
+            : null;
+    const startPreviewing = preview.playing === MUSIC_START_PREVIEW_ID;
 
     return (
         <div className={`${classes.panel} ${disabled ? classes.disabled : ""}`} aria-disabled={disabled}>
@@ -321,6 +350,40 @@ export const SettingsPanel = function SettingsPanel({doc, resolvedAspect, disabl
                             />
                             <span className={classes.percent}>{`${Math.round(doc.musicVolume * 100)}%`}</span>
                         </label>
+                    )}
+                    {doc.music.kind !== "none" && musicDuration > 0 && (
+                        <>
+                            <label className={classes.sliderRow} htmlFor="qy-music-start">
+                                {t("makerMusicStart")}
+                                <input
+                                    id="qy-music-start"
+                                    className={classes.slider}
+                                    type="range"
+                                    min={0}
+                                    max={startMax}
+                                    step={1}
+                                    value={startValue}
+                                    disabled={disabled || startMax === 0}
+                                    onChange={(event) => onMusicStart(Number(event.target.value), Date.now(), musicDuration)}
+                                />
+                                <span className={classes.percent}>{t("makerMusicStartValue", {seconds: startValue})}</span>
+                            </label>
+                            <div className={classes.track}>
+                                <p className={classes.hint}>{t("makerMusicStartHint")}</p>
+                                <button
+                                    className={classes.small}
+                                    disabled={disabled || startPreviewUrl === null}
+                                    aria-label={t(startPreviewing ? "musicStartPreviewStopAria" : "musicStartPreviewAria")}
+                                    onClick={() => {
+                                        if (startPreviewUrl !== null) {
+                                            preview.toggleFrom(startPreviewUrl, startValue);
+                                        }
+                                    }}
+                                >
+                                    {t(startPreviewing ? "musicPreviewStop" : "musicStartPreview")}
+                                </button>
+                            </div>
+                        </>
                     )}
                     {hasVideoSound && (
                         <label className={classes.sliderRow} htmlFor="qy-video-volume">

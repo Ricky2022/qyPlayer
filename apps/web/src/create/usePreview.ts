@@ -80,8 +80,8 @@ export interface PreviewState {
     error: unknown;
     /** 改标题或副标题时直接更新当前预览里的文字（有标题图片则重画图片），不重新生成；文字确实变了返回 true */
     applyTitle: (title: string, subtitle: string) => boolean;
-    /** 改音量时直接更新当前预览的清单，拖滑块时边播边听，不重新生成 */
-    applyAudio: (musicVolume: number, videoVolume: number, duckMusic: boolean) => void;
+    /** 改音量或配乐起点时直接更新当前预览的清单，拖滑块时边播边听，不重新生成 */
+    applyAudio: (musicVolume: number, videoVolume: number, duckMusic: boolean, musicStart: number) => void;
 }
 
 /**
@@ -102,15 +102,28 @@ export const usePreview = function usePreview(doc: EditorDoc, defaultTitleWord: 
     titleRef.current = doc.title;
     const subtitleRef = useRef(doc.subtitle);
     subtitleRef.current = doc.subtitle;
-    const audioRef = useRef({musicVolume: doc.musicVolume, videoVolume: doc.videoVolume, duckMusic: doc.duckMusic});
-    audioRef.current = {musicVolume: doc.musicVolume, videoVolume: doc.videoVolume, duckMusic: doc.duckMusic};
+    const audioRef = useRef({
+        musicVolume: doc.musicVolume,
+        videoVolume: doc.videoVolume,
+        duckMusic: doc.duckMusic,
+        musicStart: doc.musicStart,
+    });
+    audioRef.current = {
+        musicVolume: doc.musicVolume,
+        videoVolume: doc.videoVolume,
+        duckMusic: doc.duckMusic,
+        musicStart: doc.musicStart,
+    };
+    // 封面只影响保存时的 cover.jpg，不触发预览重生成
+    const coverRef = useRef(doc.coverPageIndex);
+    coverRef.current = doc.coverPageIndex;
 
     const applyTitle = (title: string, subtitle: string): boolean => {
         const current = resultRef.current;
         return current ? applyText(current, title, subtitle) : false;
     };
 
-    const applyAudio = (musicVolume: number, videoVolume: number, duckMusic: boolean): void => {
+    const applyAudio = (musicVolume: number, videoVolume: number, duckMusic: boolean, musicStart: number): void => {
         const manifest = resultRef.current?.manifest;
         if (!manifest) {
             return;
@@ -119,6 +132,7 @@ export const usePreview = function usePreview(doc: EditorDoc, defaultTitleWord: 
         if (manifest.bgm) {
             manifest.bgm.volume = musicVolume;
             manifest.bgm.duck = duckMusic ? DUCKED_MUSIC_GAIN : 1;
+            manifest.bgm.start = musicStart;
         }
     };
 
@@ -153,6 +167,7 @@ export const usePreview = function usePreview(doc: EditorDoc, defaultTitleWord: 
                             music,
                             seed,
                             pages,
+                            coverPageIndex: coverRef.current,
                             title: titleRef.current,
                             subtitle: subtitleRef.current,
                             showTitle,

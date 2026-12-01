@@ -3,14 +3,38 @@ import {bgmDuckAt, bgmFadeGainAt, videoAudioGain} from "@qyplayer/core";
 import {describe, expect, it} from "vitest";
 import example from "../../../../../spec/examples/example.manifest.json";
 import example04 from "../../../../../spec/examples/example-0.4.manifest.json";
-import {EXPORT_FPS, bgmDuckCurve, bgmGainCurve, exportSize, frameCount, pageGainCurve, remainingSeconds, videoTimestamps} from "./spec";
+import {
+    EXPORT_FPS,
+    EXPORT_VIDEO_BITRATE,
+    EXPORT_VIDEO_BITRATE_720P,
+    bgmDuckCurve,
+    bgmGainCurve,
+    exportSize,
+    exportVideoBitrate,
+    frameCount,
+    pageGainCurve,
+    remainingSeconds,
+    videoTimestamps,
+} from "./spec";
 
 const manifest = example as unknown as Manifest;
 
 describe("exportSize", () => {
-    it("is 1920x1080 for landscape and 1080x1920 for portrait", () => {
+    it("1080p：与画布一致（含 1:1、4:3）", () => {
         expect(exportSize("16:9")).toEqual({width: 1920, height: 1080});
-        expect(exportSize("9:16")).toEqual({width: 1080, height: 1920});
+        expect(exportSize("9:16", "1080p")).toEqual({width: 1080, height: 1920});
+        expect(exportSize("1:1", "1080p")).toEqual({width: 1080, height: 1080});
+        expect(exportSize("4:3", "1080p")).toEqual({width: 1440, height: 1080});
+    });
+
+    it("720p：画布统一缩到 2/3，码率 4 Mbps", () => {
+        expect(exportSize("16:9", "720p")).toEqual({width: 1280, height: 720});
+        expect(exportSize("9:16", "720p")).toEqual({width: 720, height: 1280});
+        expect(exportSize("1:1", "720p")).toEqual({width: 720, height: 720});
+        expect(exportSize("4:3", "720p")).toEqual({width: 960, height: 720});
+        expect(exportVideoBitrate("720p")).toBe(EXPORT_VIDEO_BITRATE_720P);
+        expect(exportVideoBitrate("720p")).toBe(4_000_000);
+        expect(exportVideoBitrate("1080p")).toBe(EXPORT_VIDEO_BITRATE);
     });
 });
 

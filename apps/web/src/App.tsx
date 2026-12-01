@@ -4,7 +4,7 @@ import {listen} from "@tauri-apps/api/event";
 import {openPackage} from "@qyplayer/qyp";
 import type {ByteSource} from "@qyplayer/qyp";
 import {AboutDialog} from "./AboutDialog";
-import {isAndroidShell} from "./android";
+import {isMobileShell, needsCssSafeArea} from "./android";
 import {RECEIVED_FILE_EVENT, isDesktop, readInitialFile, shellFile} from "./desktop";
 import {useI18n, type MessageKey} from "./i18n";
 import {describeError} from "./messages";
@@ -30,6 +30,8 @@ const useStyles = createUseStyles({
         background: "radial-gradient(900px 520px at 50% 28%, rgba(56, 189, 248, 0.13), transparent 70%), " + theme.bg,
     },
     topbar: {display: "flex", justifyContent: "flex-end", padding: "14px 18px", "& > * + *": {marginLeft: 8}},
+    topbarSafe: {paddingTop: "calc(14px + env(safe-area-inset-top, 0px))"},
+    heroSafe: {paddingBottom: "calc(56px + env(safe-area-inset-bottom, 0px))"},
     tool: {
         display: "inline-flex",
         alignItems: "center",
@@ -211,7 +213,7 @@ export const App = function App({initialSource}: AppProps) {
 
     // 兜底：事件因为权限或时序没送到时，回到前台再问一次壳有没有新文件
     useEffect(() => {
-        if (!isAndroidShell()) {
+        if (!isMobileShell()) {
             return;
         }
         const check = (): void => {
@@ -266,6 +268,7 @@ export const App = function App({initialSource}: AppProps) {
 
     // eslint-disable-next-line @typescript-eslint/strict-boolean-expressions
     const message = sampleError ?? (error ? describeError(error, t) : null);
+    const cssSafeArea = needsCssSafeArea();
     return (
         <div
             className={classes.home}
@@ -280,23 +283,23 @@ export const App = function App({initialSource}: AppProps) {
             }}
             onDrop={onDrop}
         >
-            <div className={classes.topbar}>
+            <div className={`${classes.topbar} ${cssSafeArea ? classes.topbarSafe : ""}`}>
                 <LanguageSwitch />
                 <button className={classes.tool} onClick={() => setAboutOpen(true)}>
                     <InfoIcon size={18} />
                     {t("about")}
                 </button>
             </div>
-            <main className={classes.hero}>
+            <main className={`${classes.hero} ${cssSafeArea ? classes.heroSafe : ""}`}>
                 <Logo size={96} kind="player" />
                 <h1 className={classes.name}>{t("appName")}</h1>
                 <p className={classes.tagline}>{t("homeTagline")}</p>
                 <input
                     ref={inputRef}
                     type="file"
-                    // Android 的系统文件选择器按 accept 过滤，它不认识 .qyp，会把我们的包显示成不可选；
+                    // 手机系统文件选择器按 accept 过滤，往往不认识 .qyp，会把包显示成不可选；
                     // 壳里干脆不限类型，选错文件由打开时的校验给出提示
-                    {...isAndroidShell() ? {} : {accept: ".qyp,application/zip"}}
+                    {...isMobileShell() ? {} : {accept: ".qyp,application/zip"}}
                     hidden
                     onChange={(e) => {
                         const file = e.target.files?.[0];
@@ -309,7 +312,7 @@ export const App = function App({initialSource}: AppProps) {
                 <button className={classes.open} disabled={busy} onClick={() => inputRef.current?.click()}>
                     {checking ? t("homeChecking") : busy ? t("homeOpening") : t("homeOpen")}
                 </button>
-                {!isAndroidShell() && <p className={classes.hint}>{t("homeDrop")}</p>}
+                {!isMobileShell() && <p className={classes.hint}>{t("homeDrop")}</p>}
                 <p className={classes.privacy}>{t("homePrivacy")}</p>
                 {/* 示例和制作页只在网页版提供，桌面播放器里没有这两样 */}
                 {!isDesktop() && (

@@ -1,7 +1,7 @@
 // 清单类型，与 spec/manifest.schema.json 和 PRD 7.5 一一对应。
 // type / direction 字段声明为 string：按 PRD 7.6 播放器必须容忍未知取值并降级处理。
 
-export type AspectRatio = "16:9" | "9:16";
+export type AspectRatio = "16:9" | "9:16" | "1:1" | "4:3";
 export type Direction = "left" | "right" | "up" | "down";
 export type Fit = "cover" | "contain";
 export type AssetType = "image" | "video" | "audio";
@@ -26,6 +26,8 @@ export interface GeneratorInfo {
     transition?: string;
     /** 0.4.1：单页编辑后的编排（PagePlan[]，素材用清单里的 id）；生成器的私有数据，播放器不读，缺省表示自动编排 */
     plan?: unknown;
+    /** 0.6.2：封面取自第几页（0 起）；私有数据，播放器不读；缺省表示第 0 页 */
+    coverPageIndex?: number;
 }
 
 export interface Canvas {
@@ -68,6 +70,8 @@ export interface Bgm {
     fadeOut?: number;
     /** 格式 0.4：有声视频页上配乐的增益系数（0 到 1）；缺省为 1，不压低 */
     duck?: number;
+    /** 格式 0.5：配乐从曲子的这一秒开始；缺省 0。位置 = start + 影片时间，循环时对曲长取模 */
+    start?: number;
 }
 
 export interface TransitionIn {
@@ -108,12 +112,23 @@ export interface Item {
     muted?: boolean;
 }
 
+/** 格式 0.5：每页说明文字。图片与画布同尺寸；fadeIn / fadeOut 相对本页时间（秒） */
+export interface PageCaption {
+    assetId: string;
+    fadeIn: number;
+    fadeOut: number;
+    /** 重新打开时继续编辑用；播放只看图片 */
+    text: string;
+}
+
 export interface Page {
     id: string;
     start: number;
     duration: number;
     transitionIn?: TransitionIn;
     items: Item[];
+    /** 格式 0.5：本页说明文字图层 */
+    caption?: PageCaption;
 }
 
 /** 格式 0.3：片头标题图片的显示时间。start、duration、fadeIn、fadeOut 都是秒 */
@@ -151,14 +166,14 @@ export interface Manifest {
 }
 
 /** 本实现支持的清单格式版本。1.0 之前只接受列表里的版本（PRD 7.6）；0.2 起新写入的包用最后一个。 */
-export const SUPPORTED_FORMAT_VERSIONS: readonly string[] = ["0.1", "0.2", "0.3", "0.4"];
+export const SUPPORTED_FORMAT_VERSIONS: readonly string[] = ["0.1", "0.2", "0.3", "0.4", "0.5"];
 
 /** 新生成的包使用的格式版本 */
-export const CURRENT_FORMAT_VERSION = "0.4";
+export const CURRENT_FORMAT_VERSION = "0.5";
 
 /** 0.2 起每个素材都带 mimeType 和 source（之后的版本沿用） */
 export const hasAssetTypeInfo = function hasAssetTypeInfo(formatVersion: string): boolean {
-    return formatVersion === "0.2" || formatVersion === "0.3" || formatVersion === "0.4";
+    return formatVersion === "0.2" || formatVersion === "0.3" || formatVersion === "0.4" || formatVersion === "0.5";
 };
 
 /** 清单引用的全部包内路径（素材、原片、封面），用于路径安全校验和缺失文件检查。 */

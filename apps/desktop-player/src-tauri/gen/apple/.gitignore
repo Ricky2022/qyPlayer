@@ -1,0 +1,7 @@
+xcuserdata/
+build/
+Externals/
+*.xcodeproj/
+*.xcworkspace/
+Pods/
+Podfile.lock

@@ -332,6 +332,21 @@ const headerOf = async function headerOf(blob: Blob, offset: number): Promise<{
 };
 
 /**
+ * 就地改写整段 moov 盒子（含 8 字节头）里的 avcC 级别。
+ * 边写盘导出时在 onMoov 回调里调用，避免再把整文件读回内存。
+ * 返回写入的 level_idc；不改时返回 null。
+ */
+export const patchMoovBytes = function patchMoovBytes(moov: Uint8Array, info: {
+    fps: number;
+    bitrate: number;
+}): number | null {
+    if (moov.length < 8) {
+        return null;
+    }
+    return patchBoxes(moov, 8, moov.length, info.fps, info.bitrate, 0);
+};
+
+/**
  * 找到 moov 里的 avcC，在级别高于码流所需时改写 avcC 和每个 SPS 的级别字节，其余字节不动。
  * 只把 moov 读进内存。解析不了、profile 不是 Baseline/Main/High、或级别已经不高于所需时，返回原来的 blob。
  */

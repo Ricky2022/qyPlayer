@@ -52,6 +52,18 @@ export interface ThumbnailSource {
     unsupported: ReadonlySet<string>;
 }
 
+/** 画布像素尺寸：长边不超过 longSide，宽高比同影片画布 */
+export const frameSize = function frameSize(canvas: {
+    width: number;
+    height: number;
+}, longSide: number): {
+    width: number;
+    height: number;
+} {
+    const scale = longSide / Math.max(canvas.width, canvas.height);
+    return {width: Math.max(1, Math.round(canvas.width * scale)), height: Math.max(1, Math.round(canvas.height * scale))};
+};
+
 /** 缩略图画布的像素尺寸：长边 THUMBNAIL_LONG_SIDE，宽高比同影片画布 */
 export const thumbnailSize = function thumbnailSize(canvas: {
     width: number;
@@ -60,8 +72,7 @@ export const thumbnailSize = function thumbnailSize(canvas: {
     width: number;
     height: number;
 } {
-    const scale = THUMBNAIL_LONG_SIDE / Math.max(canvas.width, canvas.height);
-    return {width: Math.max(1, Math.round(canvas.width * scale)), height: Math.max(1, Math.round(canvas.height * scale))};
+    return frameSize(canvas, THUMBNAIL_LONG_SIDE);
 };
 
 /** 去掉片头标题层。没有标题层时原样返回，避免无谓复制。 */
@@ -131,13 +142,22 @@ const loadDrawable = async function loadDrawable(source: ThumbnailSource, layer:
         return undefined;
     }
 };
-export const renderPageThumbnail = async function renderPageThumbnail(source: ThumbnailSource, index: number): Promise<HTMLCanvasElement> {
+/**
+ * 用与播放相同的渲染函数，把第 index 页在「页内 at 比例处」画成画布。
+ * 不含片头标题；含拼图、滤镜、说明文字；素材不可用的格子留空。
+ */
+export const renderPageFrame = async function renderPageFrame(
+    source: ThumbnailSource,
+    index: number,
+    at: number,
+    longSide: number,
+): Promise<HTMLCanvasElement> {
     const {manifest} = source;
     const page = manifest.pages[index];
     if (!page) {
         throw new Error(`no page ${index}`);
     }
-    const state = stateAt(manifest, page.start + (page.duration * THUMBNAIL_AT));
+    const state = stateAt(manifest, page.start + (page.duration * at));
     const layers = omitTitleLayers(state.layers);
 
     const drawables = new Map<string, DrawableAsset | PlaceholderAsset>();
@@ -152,7 +172,7 @@ export const renderPageThumbnail = async function renderPageThumbnail(source: Th
                 drawables.set(layer.assetId, drawable);
             }
         }
-        const {width, height} = thumbnailSize(manifest.canvas);
+        const {width, height} = frameSize(manifest.canvas, longSide);
         const canvas = document.createElement("canvas");
         canvas.width = width;
         canvas.height = height;
@@ -164,4 +184,9 @@ export const renderPageThumbnail = async function renderPageThumbnail(source: Th
             cleanup();
         }
     }
+};
+
+/** 页缩略图：页内 75% 处，长边 256 */
+export const renderPageThumbnail = async function renderPageThumbnail(source: ThumbnailSource, index: number): Promise<HTMLCanvasElement> {
+    return renderPageFrame(source, index, THUMBNAIL_AT, THUMBNAIL_LONG_SIDE);
 };

@@ -72,6 +72,13 @@ describe("PageThumbnails", () => {
 });
 
 describe("omitTitleLayers", () => {
+    it("keeps caption layers while dropping title", () => {
+        const photo = {role: undefined as string | undefined, id: "p"};
+        const title = {role: "title" as const, id: "t"};
+        const caption = {role: "caption" as const, id: "c"};
+        expect(omitTitleLayers([photo, title, caption])).toEqual([photo, caption]);
+    });
+
     it("去掉片头标题层，没有标题层时不复制数组", () => {
         const photo = {role: undefined, id: "m1"};
         const title = {role: "title" as const, id: "t1"};

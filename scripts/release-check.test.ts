@@ -28,6 +28,12 @@ const versionsIn = function versionsIn(text: string): string[] {
     return [...text.matchAll(ASSET_PATTERN)].map((m) => m[1] as string);
 };
 
+/** README「当前版本」链接上的版本；发版前下载表可暂时落后于应用 VERSION（见 docs/dev-0.6.2.md） */
+const publishedDownloadVersion = function publishedDownloadVersion(): string {
+    const match = /releases\/tag\/v(\d+\.\d+\.\d+)/.exec(read("README.md"));
+    return match?.[1] ?? VERSION;
+};
+
 describe("版本号", () => {
     it("网页、两个桌面程序、两个 Tauri 配置的版本号一致", () => {
         for (const file of VERSIONED_FILES) {
@@ -44,32 +50,105 @@ describe("版本号", () => {
 
 describe("README 的下载表格", () => {
     for (const file of ["README.md", "README.en.md"]) {
-        it(`${file}：五个下载链接带当前版本，且没有“最新版”链接`, () => {
+        it(`${file}：五个下载链接带已发布版本，且没有“最新版”链接`, () => {
+            const published = publishedDownloadVersion();
             const text = read(file);
-            for (const name of assetNames(VERSION)) {
-                expect(text, name).toContain(`https://github.com/Ricky2022/qyPlayer/releases/download/v${VERSION}/${name}`);
+            for (const name of assetNames(published)) {
+                expect(text, name).toContain(`https://github.com/Ricky2022/qyPlayer/releases/download/v${published}/${name}`);
             }
-            expect(text).toContain(`https://github.com/Ricky2022/qyPlayer/releases/tag/v${VERSION}`);
+            expect(text).toContain(`https://github.com/Ricky2022/qyPlayer/releases/tag/v${published}`);
             expect(text).not.toContain("releases/latest/download/");
         });
 
-        it(`${file}：出现的文件名版本都是当前版本`, () => {
-            expect(new Set(versionsIn(read(file)))).toEqual(new Set([VERSION]));
+        it(`${file}：出现的文件名版本都是已发布版本`, () => {
+            expect(new Set(versionsIn(read(file)))).toEqual(new Set([publishedDownloadVersion()]));
         });
     }
 });
 
 describe("发布说明", () => {
     const notes = read(".github/release-notes.md");
+    const published = publishedDownloadVersion();
 
-    it("文件表格含五个带当前版本的文件名", () => {
-        for (const name of assetNames(VERSION)) {
+    it("文件表格含五个带已发布版本的文件名", () => {
+        for (const name of assetNames(published)) {
             expect(notes, name).toContain(`\`${name}\``);
         }
     });
 
-    it("没有其他版本的文件名", () => {
-        expect(new Set(versionsIn(notes))).toEqual(new Set([VERSION]));
+    it("下载文件名版本与 README 已发布版本一致", () => {
+        expect(new Set(versionsIn(notes))).toEqual(new Set([published]));
+    });
+});
+
+describe("iOS 播放器工程（0.6.2）", () => {
+    it("tauri.conf 声明 iOS 最低版本与 .qyp exportedType", () => {
+        const conf = JSON.parse(read("apps/desktop-player/src-tauri/tauri.conf.json")) as {
+            bundle: {
+                iOS?: {minimumSystemVersion?: string};
+                fileAssociations: {
+                    ext: string[];
+                    exportedType?: {identifier: string};
+                }[];
+            };
+        };
+        expect(conf.bundle.iOS?.minimumSystemVersion).toBe("15.0");
+        const qyp = conf.bundle.fileAssociations.find((a) => a.ext.includes("qyp"));
+        expect(qyp?.exportedType?.identifier).toBe("io.github.ricky2022.qyplayer.qyp");
+    });
+
+    it("package.json 有 ios:init / ios:dev / ios:build，且 gen/apple 基线存在", () => {
+        const pkg = JSON.parse(read("apps/desktop-player/package.json")) as {scripts: Record<string, string>};
+        expect(pkg.scripts["ios:init"]).toContain("tauri ios init");
+        expect(pkg.scripts["ios:dev"]).toContain("tauri ios dev");
+        expect(pkg.scripts["ios:build"]).toContain("tauri ios build");
+        expect(existsSync(resolve(ROOT, "apps/desktop-player/src-tauri/gen/apple/project.yml"))).toBe(true);
+        expect(existsSync(resolve(ROOT, "apps/desktop-player/src-tauri/Info.ios.plist"))).toBe(true);
+        expect(existsSync(resolve(ROOT, "scripts/init-ios-player.sh"))).toBe(true);
+    });
+});
+
+describe("Linux 打包（0.6.2）", () => {
+    for (const [label, confPath, pkgPath] of [
+        ["播放器", "apps/desktop-player/src-tauri/tauri.conf.json", "apps/desktop-player/package.json"],
+        ["制作器", "apps/desktop-maker/src-tauri/tauri.conf.json", "apps/desktop-maker/package.json"],
+    ] as const) {
+        it(`${label}：tauri.conf 含 appimage/deb 与 linux.deb.depends`, () => {
+            const conf = JSON.parse(read(confPath)) as {
+                version: string;
+                productName: string;
+                bundle: {
+                    targets: string[];
+                    linux?: {deb?: {depends?: string[]}};
+                };
+            };
+            expect(conf.version).toBe(VERSION);
+            expect(conf.bundle.targets).toEqual(expect.arrayContaining(["appimage", "deb"]));
+            expect(conf.bundle.linux?.deb?.depends).toEqual(
+                expect.arrayContaining(["libwebkit2gtk-4.1-0", "libgtk-3-0"]),
+            );
+            expect(conf.productName).toMatch(/^qy(Player|Maker)$/);
+        });
+
+        it(`${label}：package.json 有 bundle:linux`, () => {
+            const pkg = JSON.parse(read(pkgPath)) as {scripts: Record<string, string>};
+            expect(pkg.scripts["bundle:linux"]).toContain("--bundles appimage,deb");
+        });
+    }
+
+    it("release.yml 有 linux job、linux-apps 附件，且 publish 仍依赖 windows/android", () => {
+        const yml = read(".github/workflows/release.yml");
+        expect(yml).toContain("workflow_dispatch");
+        expect(yml).toMatch(/\n {2}linux:\n/);
+        expect(yml).toContain("name: linux-apps");
+        expect(yml).toContain("bundle:linux");
+        const ver = "${" + "APP_VERSION}";
+        expect(yml).toContain(`qyPlayer-${ver}-x86_64.AppImage`);
+        expect(yml).toContain(`qyMaker-${ver}-amd64.deb`);
+        expect(yml).toContain("needs: [windows, linux, android]");
+        expect(yml).toContain("name: windows-apps");
+        expect(yml).toContain("uses: ./.github/workflows/android.yml");
+        expect(yml).not.toContain("macos-latest");
     });
 });
 

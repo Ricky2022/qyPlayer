@@ -1,0 +1,68 @@
+# XcodeGen 工程定义基线（Tauri 2 / cargo-mobile2 模板风格）。
+# Mac 上执行 `pnpm --filter @qyplayer/desktop-player ios:init` 会重写本文件，
+# 并填入本机 tauri CLI 绝对路径与 DEVELOPMENT_TEAM 等。不要在 Linux CI 里指望直接 xcodebuild。
+name: qyplayer
+options:
+  bundleIdPrefix: io.github.ricky2022.qyplayer
+  deploymentTarget:
+    iOS: "15.0"
+configs:
+  debug: debug
+  release: release
+settingGroups:
+  app:
+    base:
+      PRODUCT_NAME: qyPlayer
+      PRODUCT_BUNDLE_IDENTIFIER: io.github.ricky2022.qyplayer
+targets:
+  qyplayer_iOS:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+      - path: Assets.xcassets
+      - path: Externals
+        excludes:
+          - "**/*.a"
+      - path: qyplayer_iOS
+      - path: LaunchScreen.storyboard
+    info:
+      path: qyplayer_iOS/Info.plist
+      properties:
+        LSRequiresIPhoneOS: true
+        UILaunchStoryboardName: LaunchScreen
+        UIRequiredDeviceCapabilities: [arm64, metal]
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        CFBundleShortVersionString: "0.6.2"
+        CFBundleVersion: "0.6.2"
+    entitlements:
+      path: qyplayer_iOS/qyplayer_iOS.entitlements
+    scheme:
+      environmentVariables:
+        RUST_BACKTRACE: full
+        RUST_LOG: info
+    settings:
+      base:
+        ENABLE_BITCODE: false
+        ARCHS: [arm64]
+        VALID_ARCHS: arm64
+        ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES: true
+        EXCLUDED_ARCHS[sdk=iphoneos*]: x86_64
+      groups: [app]
+    dependencies:
+      - sdk: CoreGraphics.framework
+      - sdk: Metal.framework
+      - sdk: MetalKit.framework
+      - sdk: QuartzCore.framework
+      - sdk: Security.framework
+      - sdk: UIKit.framework
+      - sdk: WebKit.framework
+    # Build Rust Code 脚本由 `tauri ios init` 写入（含本机 tauri 二进制路径）。此处故意留空占位。

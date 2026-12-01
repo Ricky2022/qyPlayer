@@ -169,19 +169,44 @@ describe("还原：配乐", () => {
         const {content} = await restorePackage(makeMemoryPackage(), options);
         expect(content.music).toEqual({kind: "none"});
         // 生成器没写配乐，原声音量是 1；没有 duck 字段时压低开关按新影片的默认打开
-        expect(content).toMatchObject({musicVolume: 1, videoVolume: 1, duckMusic: true});
+        expect(content).toMatchObject({musicVolume: 1, musicStart: 0, videoVolume: 1, duckMusic: true, coverPageIndex: null});
     });
 
-    it("带配乐的旧包保持视频静音；写了音量和压低的包按原值还原", async () => {
+    it("有 generator.coverPageIndex 时还原封面页；没有或越界时为默认", async () => {
+        const withCover = makeMemoryPackage({}, (m) => {
+            m.generator!.coverPageIndex = Math.min(2, m.pages.length - 1);
+        });
+        const index = withCover.manifest.generator!.coverPageIndex!;
+        expect(await restorePackage(withCover, options)).toMatchObject({content: {coverPageIndex: index}});
+        const legacy = makeMemoryPackage({}, (m) => {
+            delete m.generator!.coverPageIndex;
+        });
+        expect(await restorePackage(legacy, options)).toMatchObject({content: {coverPageIndex: null}});
+        const bad = makeMemoryPackage({}, (m) => {
+            m.generator!.coverPageIndex = 99;
+        });
+        expect(await restorePackage(bad, options)).toMatchObject({content: {coverPageIndex: null}});
+    });
+
+    it("带配乐的旧包保持视频静音；写了音量和压低的包按原值还原；没有 start 时起点为 0", async () => {
         const legacy = makeMemoryPackage({music: song}, (m) => {
             delete m.videoVolume;
             delete m.bgm?.duck;
+            delete m.bgm?.start;
         });
-        expect(await restorePackage(legacy, options)).toMatchObject({content: {videoVolume: 0, musicVolume: 1, duckMusic: true}});
+        expect(await restorePackage(legacy, options)).toMatchObject({
+            content: {videoVolume: 0, musicVolume: 1, musicStart: 0, duckMusic: true},
+        });
         const mixed = makeMemoryPackage({music: song, videoVolume: 1, musicVolume: 0.8, duck: 0.3});
-        expect(await restorePackage(mixed, options)).toMatchObject({content: {videoVolume: 1, musicVolume: 0.8, duckMusic: true}});
+        expect(await restorePackage(mixed, options)).toMatchObject({
+            content: {videoVolume: 1, musicVolume: 0.8, duckMusic: true},
+        });
         const full = makeMemoryPackage({music: song, videoVolume: 0.5, musicVolume: 1, duck: 1});
         expect(await restorePackage(full, options)).toMatchObject({content: {videoVolume: 0.5, duckMusic: false}});
+        const offset = makeMemoryPackage({music: song, videoVolume: 1, musicVolume: 1, duck: 1}, (m) => {
+            m.bgm!.start = 20;
+        });
+        expect(await restorePackage(offset, options)).toMatchObject({content: {musicStart: 20}});
     });
 
     it("CC0 且曲名是内置曲目：选中内置曲目，不读文件", async () => {
@@ -286,7 +311,7 @@ describe("还原：手动编排（generator.plan）", () => {
 describe("预览包", () => {
     it("readBlob 直接返回编辑状态里的素材，不存在的路径报缺失", async () => {
         const input: EditorMediaInput = {...photo("a.jpg"), final: false};
-        const state = loadEditor(createEditor(1, "clean"), {media: [input], title: "", subtitle: "", showTitle: false, aspect: "auto", templateId: "clean", transition: "auto", look: "original", length: "long", music: {kind: "none"}, musicVolume: 1, videoVolume: 1, duckMusic: true, seed: 1, pages: null});
+        const state = loadEditor(createEditor(1, "clean"), {media: [input], title: "", subtitle: "", showTitle: false, aspect: "auto", templateId: "clean", transition: "auto", look: "original", length: "long", music: {kind: "none"}, musicVolume: 1, musicStart: 0, videoVolume: 1, duckMusic: true, seed: 1, coverPageIndex: null, pages: null});
         const {opened, manifest} = await createPreviewPackage(currentDoc(state));
         const src = manifest.assets[0]!.src;
         expect(await (await opened.readBlob(src)).text()).toBe("a.jpg");
@@ -299,7 +324,7 @@ describe("预览包", () => {
 
     it("显示标题时按最终标题和画布尺寸画标题图片并放进包；不显示时不画", async () => {
         const input: EditorMediaInput = {...photo("a.jpg"), final: false};
-        const content = {media: [input], title: "春游", subtitle: "三月", showTitle: true, length: "long" as const, aspect: "auto" as const, templateId: "clean", transition: "auto" as const, look: "original" as const, music: {kind: "none" as const}, musicVolume: 1, videoVolume: 1, duckMusic: true, seed: 1, pages: null};
+        const content = {media: [input], title: "春游", subtitle: "三月", showTitle: true, length: "long" as const, aspect: "auto" as const, templateId: "clean", transition: "auto" as const, look: "original" as const, music: {kind: "none" as const}, musicVolume: 1, musicStart: 0, videoVolume: 1, duckMusic: true, seed: 1, coverPageIndex: null, pages: null};
         const requests: unknown[] = [];
         // eslint-disable-next-line @typescript-eslint/require-await
         const renderTitle = async (request: unknown) => (requests.push(request), new Blob(["png"]));

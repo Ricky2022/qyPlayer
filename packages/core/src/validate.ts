@@ -61,9 +61,23 @@ const checkSemantics = function checkSemantics(m: Manifest, errors: ValidationIs
         }
     };
 
-    // 画布比例与尺寸一致
-    const expectedRatio = m.canvas.aspectRatio === "16:9" ? 16 / 9 : 9 / 16;
-    if (Math.abs((m.canvas.width / m.canvas.height) - expectedRatio) > 0.01) {
+    // 画布比例与尺寸一致（含格式 0.5 的 1:1、4:3）
+    const ratioOf = (aspect: string): number | undefined => {
+        switch (aspect) {
+            case "16:9":
+                return 16 / 9;
+            case "9:16":
+                return 9 / 16;
+            case "1:1":
+                return 1;
+            case "4:3":
+                return 4 / 3;
+            default:
+                return undefined;
+        }
+    };
+    const expectedRatio = ratioOf(m.canvas.aspectRatio);
+    if (expectedRatio !== undefined && Math.abs((m.canvas.width / m.canvas.height) - expectedRatio) > 0.01) {
         err("canvas-ratio-mismatch", "/canvas", `${m.canvas.width}x${m.canvas.height} does not match ${m.canvas.aspectRatio}`);
     }
 
@@ -143,7 +157,7 @@ const checkSemantics = function checkSemantics(m: Manifest, errors: ValidationIs
         }
     }
 
-    // 页：时间连续、转场、素材引用、格子
+    // 页：时间连续、转场、素材引用、格子、说明文字
     let expectedStart = 0;
     m.pages.forEach((page, pi) => {
         const at = `/pages/${pi}`;
@@ -158,6 +172,18 @@ const checkSemantics = function checkSemantics(m: Manifest, errors: ValidationIs
                 err("transition-too-long", `${at}/transitionIn/duration`, `transition ${tr.duration}s exceeds page duration ${page.duration}s`);
             }
             checkAnimation("transitionIn", tr.type, tr.direction, KNOWN_TRANSITION_TYPES, `${at}/transitionIn`);
+        }
+
+        if (page.caption) {
+            const a = assets.get(page.caption.assetId);
+            if (!a) {
+                err("unknown-reference", `${at}/caption/assetId`, `caption refers to unknown asset ${page.caption.assetId}`);
+            } else if (a.type !== "image") {
+                err("wrong-asset-type", `${at}/caption/assetId`, `caption asset ${a.id} is ${a.type}, expected image`);
+            }
+            if (page.caption.fadeIn + page.caption.fadeOut > page.duration + TIME_EPSILON) {
+                err("caption-fade-too-long", `${at}/caption`, `caption fades ${page.caption.fadeIn + page.caption.fadeOut}s exceed page duration ${page.duration}s`);
+            }
         }
 
         page.items.forEach((item, ii) => {
