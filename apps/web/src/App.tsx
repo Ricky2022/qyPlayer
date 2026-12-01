@@ -4,7 +4,7 @@ import {listen} from "@tauri-apps/api/event";
 import {openPackage} from "@qyplayer/qyp";
 import type {ByteSource} from "@qyplayer/qyp";
 import {AboutDialog} from "./AboutDialog";
-import {isMobileShell} from "./android";
+import {isMobileShell, needsCssSafeArea} from "./android";
 import {RECEIVED_FILE_EVENT, isDesktop, readInitialFile, shellFile} from "./desktop";
 import {useI18n, type MessageKey} from "./i18n";
 import {describeError} from "./messages";
@@ -30,6 +30,8 @@ const useStyles = createUseStyles({
         background: "radial-gradient(900px 520px at 50% 28%, rgba(56, 189, 248, 0.13), transparent 70%), " + theme.bg,
     },
     topbar: {display: "flex", justifyContent: "flex-end", padding: "14px 18px", "& > * + *": {marginLeft: 8}},
+    topbarSafe: {paddingTop: "calc(14px + env(safe-area-inset-top, 0px))"},
+    heroSafe: {paddingBottom: "calc(56px + env(safe-area-inset-bottom, 0px))"},
     tool: {
         display: "inline-flex",
         alignItems: "center",
@@ -266,6 +268,7 @@ export const App = function App({initialSource}: AppProps) {
 
     // eslint-disable-next-line @typescript-eslint/strict-boolean-expressions
     const message = sampleError ?? (error ? describeError(error, t) : null);
+    const cssSafeArea = needsCssSafeArea();
     return (
         <div
             className={classes.home}
@@ -280,14 +283,14 @@ export const App = function App({initialSource}: AppProps) {
             }}
             onDrop={onDrop}
         >
-            <div className={classes.topbar}>
+            <div className={`${classes.topbar} ${cssSafeArea ? classes.topbarSafe : ""}`}>
                 <LanguageSwitch />
                 <button className={classes.tool} onClick={() => setAboutOpen(true)}>
                     <InfoIcon size={18} />
                     {t("about")}
                 </button>
             </div>
-            <main className={classes.hero}>
+            <main className={`${classes.hero} ${cssSafeArea ? classes.heroSafe : ""}`}>
                 <Logo size={96} kind="player" />
                 <h1 className={classes.name}>{t("appName")}</h1>
                 <p className={classes.tagline}>{t("homeTagline")}</p>

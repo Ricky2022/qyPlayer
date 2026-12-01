@@ -166,10 +166,21 @@
 | `Info.ios.plist` | 与 `tauri.conf.json` 同级，合并横竖屏方向 |
 | `gen/apple/` | 模板对齐的基线（Sources、Assets、Info.plist、project.yml…）；Mac 上 `ios:init` 刷新后提交 |
 | `src/lib.rs` | iOS 上 `RunEvent::Opened` → 拷入 `received/` + `pending.txt` + `qyp-file-received`；并轮询 pending（与 Android 同约定） |
-| `apps/web` | `isMobileShell`：iOS 上也常亮、选文件不限 `.qyp` |
+| `apps/web` | `isMobileShell`：iOS 上也常亮、选文件不限 `.qyp`；`viewport-fit=cover` + CSS safe-area（仅苹果机，避免与 Android 原生垫白重复） |
 | 脚本 | `pnpm --filter @qyplayer/desktop-player ios:{init,dev,build}`；`scripts/init-ios-player.sh` |
 
-### 8.1 在 Mac 上构建 / 运行
+播放画面仍由 `PlayerView` 按画布宽高 **等比缩放并居中**（`Math.min`），横竖屏与 1:1 / 4:3 都不拉伸；四周可用模糊背景填空。
+
+### 8.1 今天在 iPhone 上能验什么
+
+| 方式 | 需要 | 能做什么 |
+| --- | --- | --- |
+| **Safari / 网页播放器** | 无签名、无 Mac 产物 | 打开站点或本机开发服，选本地 `.qyp`，验说明文字、配乐起点、封面、新比例与横竖屏居中 |
+| **原生 iOS 壳** | Mac + Xcode；真机签名还需 Apple Developer | `ios:init` / `ios:dev` 后装模拟器或真机；分享/「用其他应用打开」`.qyp` |
+
+播放器打开的是 **`.qyp` 包**（包内可含视频素材），与桌面/Android 一致；不单独做「打开裸 MP4 当影片」的入口。
+
+### 8.2 在 Mac 上构建 / 运行
 
 前置：macOS、Xcode（含命令行工具）、Rust（`rustup target add aarch64-apple-ios aarch64-apple-ios-sim`）、本仓库依赖已 `pnpm install`。
 
@@ -184,19 +195,29 @@ pnpm --filter @qyplayer/desktop-player ios:dev    # 模拟器或已连接真机
 pnpm --filter @qyplayer/desktop-player ios:build  # release
 ```
 
-也可用 Xcode 打开 `gen/apple` 里生成的 `.xcodeproj` / workspace（`ios:init` 之后才有完整工程）。
+也可用 Xcode 打开 `gen/apple` 里生成的 `.xcodeproj` / workspace（`ios:init` 之后才有完整工程）。`ios:init` 会写入本机 tauri 路径；请把刷新后的 `gen/apple` 再提交。
 
-### 8.2 签名 IPA（本切片不产出）
+### 8.3 签名 IPA（本切片不产出）
 
 - 需要 **Apple Developer** 账号、证书与描述文件；Team ID 用环境变量 **`APPLE_DEVELOPMENT_TEAM`**（或本机 Xcode 登录账号），**不要**把 Team ID / 证书写进仓库。
 - `tauri ios build` 在配置好签名后可导出；分发 IPA（TestFlight / Ad Hoc）不在本切片、也不改 `release.yml`。
-- 在没有 Mac 构建产物之前，用 **iPhone Safari** 打开网页播放器（Pages / 本地 `pnpm --filter @qyplayer/web` 开发服）即可验收 0.5 包的说明文字、配乐起点、封面与新比例。
+- **本云环境不是 Mac、没有 Xcode**，无法在此跑 `tauri ios`，也**不会**产出已签名、可安装的 IPA。
 
-### 8.3 取舍
+### 8.4 取舍与日后 CI 草图
 
-- Linux 云环境的 `@tauri-apps/cli` **没有** `ios` 子命令，无法在此跑 `tauri ios init/build`；仓库提交的是可审阅基线 + 配置，Mac 上 init 后应再提交真实 `gen/apple`。
+- Linux 上的 `@tauri-apps/cli` **没有** `ios` 子命令；仓库提交的是可审阅基线 + 配置。
 - Android 仍用手工 `MainActivity` 收 intent；iOS 走官方 `fileAssociations` + `RunEvent::Opened`，前端事件名不变（`qyp-file-received`）。
-- 本切片**不**改 GitHub Actions；日后 CI 可用 `macos-latest` runner：`pnpm --filter @qyplayer/web build:player` → `ios:init` → `ios:build`，Secrets 里放签名材料。
+- **不**在本切片改 `release.yml` / 新增半残 workflow。日后完整 CI 切片可用 `macos-latest` 草稿步骤：
+
+```yaml
+# 草图 only —— 勿当已落地的 workflow
+# runs-on: macos-latest
+# - pnpm install
+# - pnpm --filter @qyplayer/web build:player
+# - pnpm --filter @qyplayer/desktop-player ios:init
+# - pnpm --filter @qyplayer/desktop-player ios:build
+# 签名材料走 Secrets / APPLE_DEVELOPMENT_TEAM；产物上传留给 Release 切片
+```
 
 ## 9. 后续切片（不在本 PR）
 
@@ -241,8 +262,9 @@ pnpm --filter @qyplayer/desktop-player ios:build  # release
 ### 10.6 iOS
 
 - Mac 上 `ios:init` / `ios:dev` 能启动播放器；能打开 0.5 的 `.qyp`（说明、配乐起点、封面、新比例）。
+- 横竖屏画布居中不变形（含 1:1 / 4:3）；iPhone 上控件躲开刘海 / Home 条。
 - 无 Mac / 无签名前，用 Safari 打开网页播放器做同样验收。
-- 仓库不含证书、Team ID、已签名 IPA。
+- 仓库不含证书、Team ID、已签名 IPA；本环境未跑通 `tauri ios`。
 
 ### 10.7 公共
 

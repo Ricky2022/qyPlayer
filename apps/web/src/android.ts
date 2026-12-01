@@ -12,6 +12,11 @@ export const isAndroidShell = function isAndroidShell(): boolean {
     return isDesktop() && typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
 };
 
+/** UA 是否像 iPhone / iPad（含 Safari 与 iOS Tauri 壳） */
+export const isAppleMobileUa = function isAppleMobileUa(ua: string = typeof navigator !== "undefined" ? navigator.userAgent : ""): boolean {
+    return /iPhone|iPad|iPod/i.test(ua);
+};
+
 /**
  * 是否运行在手机壳里（Android 或 iOS）。
  * 播放时常亮、文件选择器不限 `.qyp` 类型等行为在两端共用。
@@ -19,7 +24,15 @@ export const isAndroidShell = function isAndroidShell(): boolean {
 export const isMobileShell = function isMobileShell(): boolean {
     return isDesktop()
         && typeof navigator !== "undefined"
-        && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+        && (/Android/i.test(navigator.userAgent) || isAppleMobileUa());
+};
+
+/**
+ * 是否要用 CSS `env(safe-area-inset-*)` 避开刘海 / Home 条。
+ * Android 壳已在 MainActivity 里把系统栏垫进 WebView，再加会双重留白；iPhone Safari 与 iOS 壳需要。
+ */
+export const needsCssSafeArea = function needsCssSafeArea(): boolean {
+    return typeof navigator !== "undefined" && isAppleMobileUa() && !isAndroidShell();
 };
 
 /** 返回键的处理者：返回 true 表示这一级已经处理，不再往上走 */

@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from "react";
-import {onBack, useScreenWakeLock} from "./android";
+import {needsCssSafeArea, onBack, useScreenWakeLock} from "./android";
 import {createUseStyles} from "react-jss";
 import {useI18n, type MessageKey} from "./i18n";
 import type {PlaybackController, PlayerWarning, PlayState} from "./player/PlaybackController";
@@ -72,8 +72,11 @@ const useStyles = createUseStyles({
         "& > * + *": {marginLeft: 8},
         background: "linear-gradient(to bottom, rgba(0, 0, 0, 0.65), transparent)",
     },
+    // iPhone Safari / iOS 壳：躲开刘海；Android 壳已由原生垫过，不加这类 class
+    topSafe: {paddingTop: "calc(10px + env(safe-area-inset-top, 0px))"},
     title: {flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 16, fontWeight: 600, textShadow: "0 1px 3px rgba(0, 0, 0, 0.6)"},
     bottom: {bottom: 0, padding: "40px 16px 10px", background: "linear-gradient(to top, rgba(0, 0, 0, 0.75), transparent)"},
+    bottomSafe: {paddingBottom: "calc(10px + env(safe-area-inset-bottom, 0px))"},
     row: {display: "flex", alignItems: "center", marginTop: 2, "& > * + *": {marginLeft: 4}},
     spacer: {flex: 1},
     time: {margin: "0 8px", fontSize: 13, fontVariantNumeric: "tabular-nums", color: "#d6deea", whiteSpace: "nowrap"},
@@ -248,8 +251,9 @@ export const PlayerView = function PlayerView({controller, onClose, filmstrip = 
         }
     };
 
-    // Android：播放时屏幕常亮（暂停、结束、切到后台时释放）
+    // 手机壳：播放时屏幕常亮（暂停、结束、切到后台时释放）
     useScreenWakeLock(playState === "playing");
+    const cssSafeArea = needsCssSafeArea();
 
     // 环境背景：把当前画面缩到一张很小的画布上（CSS 再模糊放大），竖屏看横屏影片时四周是柔和的画面延伸。
     // 每秒最多更新十几次，模糊之后看不出跳帧，代价可以忽略。
@@ -378,7 +382,7 @@ export const PlayerView = function PlayerView({controller, onClose, filmstrip = 
                 <canvas ref={backdropRef} className={classes.backdrop} aria-hidden="true" />
             </div>
 
-            <div className={`${classes.overlay} ${classes.top} ${visible ? "" : classes.hidden}`}>
+            <div className={`${classes.overlay} ${classes.top} ${cssSafeArea ? classes.topSafe : ""} ${visible ? "" : classes.hidden}`}>
                 {onClose && (
                     <button className={classes.iconButton} aria-label={t("playerBack")} title={t("playerBack")} onClick={onClose}>
                         <BackIcon />
@@ -400,7 +404,7 @@ export const PlayerView = function PlayerView({controller, onClose, filmstrip = 
             )}
 
             <div
-                className={`${classes.overlay} ${classes.bottom} ${visible ? "" : classes.hidden}`}
+                className={`${classes.overlay} ${classes.bottom} ${cssSafeArea ? classes.bottomSafe : ""} ${visible ? "" : classes.hidden}`}
                 onPointerEnter={() => hold(true)}
                 onPointerLeave={() => hold(false)}
             >
