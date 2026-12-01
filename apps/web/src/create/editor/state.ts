@@ -68,6 +68,11 @@ export interface EditorDoc {
     /** 视频有声音时把配乐压到 DUCKED_MUSIC_GAIN */
     duckMusic: boolean;
     seed: number;
+    /**
+     * 封面取自第几页（0 起）。null 表示默认第 0 页（与旧包、未选过封面相同）。
+     * 记在 generator.coverPageIndex；不改包格式公共字段。
+     */
+    coverPageIndex: number | null;
     /** 单页编辑后的手动编排；null 表示自动编排（素材 + 设置 + 种子决定整部影片）。素材用 EditorMedia.key 标识 */
     pages: readonly EditorPage[] | null;
 }
@@ -119,8 +124,56 @@ const initialDoc = function initialDoc(seed: number, templateId: string): Editor
         videoVolume: 1,
         duckMusic: true,
         seed,
+        coverPageIndex: null,
         pages: null,
     };
+};
+
+/** 把第 from 页挪到 to 后，封面下标跟着页走 */
+export const coverAfterMove = function coverAfterMove(cover: number | null, from: number, to: number): number | null {
+    if (cover === null || from === to) {
+        return cover;
+    }
+    if (cover === from) {
+        return to;
+    }
+    if (from < to && cover > from && cover <= to) {
+        return cover - 1;
+    }
+    if (from > to && cover >= to && cover < from) {
+        return cover + 1;
+    }
+    return cover;
+};
+
+/** 删除第 removed 页后：封面页被删则回到默认；其后的页下标减一 */
+export const coverAfterRemove = function coverAfterRemove(cover: number | null, removed: number): number | null {
+    if (cover === null) {
+        return null;
+    }
+    if (cover === removed) {
+        return null;
+    }
+    return cover > removed ? cover - 1 : cover;
+};
+
+/** 合并第 index 与 index+1 页后的封面下标 */
+export const coverAfterMerge = function coverAfterMerge(cover: number | null, index: number): number | null {
+    if (cover === null) {
+        return null;
+    }
+    if (cover === index || cover === index + 1) {
+        return index;
+    }
+    return cover > index + 1 ? cover - 1 : cover;
+};
+
+/** 在第 index 页拆出新页（新页在 index+1）后的封面下标 */
+export const coverAfterSplit = function coverAfterSplit(cover: number | null, index: number): number | null {
+    if (cover === null) {
+        return null;
+    }
+    return cover > index ? cover + 1 : cover;
 };
 
 /** 创建空的编辑状态；种子由调用方随机给出，保持函数纯净 */
@@ -342,6 +395,13 @@ export const setDuckMusic = function setDuckMusic(state: EditorState, duckMusic:
     return doc.duckMusic === duckMusic ? state : commit(state, {...doc, duckMusic});
 };
 
+/** 指定封面页（0 起）。传 null 表示恢复默认（第 0 页） */
+export const setCoverPageIndex = function setCoverPageIndex(state: EditorState, coverPageIndex: number | null): EditorState {
+    const doc = state.present.doc;
+    const next = coverPageIndex === null ? null : Math.max(0, Math.floor(coverPageIndex));
+    return doc.coverPageIndex === next ? state : commit(state, {...doc, coverPageIndex: next});
+};
+
 /** “换一版”：换一个随机种子 */
 export const setSeed = function setSeed(state: EditorState, seed: number): EditorState {
     const doc = state.present.doc;
@@ -469,7 +529,7 @@ export const editPages = function editPages(
     return commit(state, edited, null, tweak ?? null);
 };
 
-/** 删除一页：这一页的素材一并从影片里去掉（可撤销） */
+/** 删除一页：这一页的素材一并从影片里去掉（可撤销）；封面页被删则回到默认 */
 export const removePage = function removePage(state: EditorState, pageIndex: number): EditorState {
     const doc = state.present.doc;
     const base = doc.pages ?? autoPages(planningInputOf(doc));
@@ -478,7 +538,8 @@ export const removePage = function removePage(state: EditorState, pageIndex: num
         return state;
     }
     const gone = new Set(page.items.map((item) => item.key));
-    return commit(state, withMedia({...doc, pages: base}, doc.media.filter((m) => !gone.has(m.key))));
+    const coverPageIndex = coverAfterRemove(doc.coverPageIndex, pageIndex);
+    return commit(state, withMedia({...doc, pages: base, coverPageIndex}, doc.media.filter((m) => !gone.has(m.key))));
 };
 
 /** 恢复自动编排：丢掉所有单页修改，按当前素材和设置重新编排 */

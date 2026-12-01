@@ -62,7 +62,7 @@ describe("草稿", () => {
         expect(await loaded?.content.media[0]!.blob.text()).toBe("b");
         expect(loaded?.content.pages?.[0]?.items[0]?.key).toBe(1);
         expect(loaded?.content.pages?.[0]?.duration).toBe(6);
-        expect(loaded?.content).toMatchObject({musicVolume: 1, musicStart: 0, videoVolume: 1, duckMusic: true});
+        expect(loaded?.content).toMatchObject({musicVolume: 1, musicStart: 0, videoVolume: 1, duckMusic: true, coverPageIndex: null});
     });
 
     it("先写还没有的文件，再写 meta；第二次不重复写，删掉的素材的文件被删掉", async () => {

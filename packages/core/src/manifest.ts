@@ -26,6 +26,8 @@ export interface GeneratorInfo {
     transition?: string;
     /** 0.4.1：单页编辑后的编排（PagePlan[]，素材用清单里的 id）；生成器的私有数据，播放器不读，缺省表示自动编排 */
     plan?: unknown;
+    /** 0.6.2：封面取自第几页（0 起）；私有数据，播放器不读；缺省表示第 0 页 */
+    coverPageIndex?: number;
 }
 
 export interface Canvas {

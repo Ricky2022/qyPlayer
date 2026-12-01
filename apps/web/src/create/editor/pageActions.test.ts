@@ -37,6 +37,18 @@ describe("页操作 → 编辑状态", () => {
         expect(applyPageAction(state, {kind: "removePage", index: 99}).state).toBe(state);
     });
 
+    it("setCover：记下封面页；删掉该页后回到默认；移动后下标跟着页走", () => {
+        const state = filmState();
+        expect(pagesOf(state).length).toBeGreaterThanOrEqual(3);
+        const covered = applyPageAction(state, {kind: "setCover", index: 2}).state;
+        expect(currentDoc(covered).coverPageIndex).toBe(2);
+        expect(applyPageAction(covered, {kind: "setCover", index: 2}).state).toBe(covered);
+        const moved = applyPageAction(covered, {kind: "movePage", from: 2, to: 0}).state;
+        expect(currentDoc(moved).coverPageIndex).toBe(0);
+        const gone = applyPageAction(covered, {kind: "removePage", index: 2}).state;
+        expect(currentDoc(gone).coverPageIndex).toBeNull();
+    });
+
     it("duration：限制范围；自动编排的第一次修改变成手动编排；undefined 恢复自动；连续拖动合并成一步", () => {
         const state = filmState();
         const a = applyPageAction(state, {kind: "duration", index: 1, seconds: 99, at: 0}).state;

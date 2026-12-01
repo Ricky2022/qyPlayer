@@ -14,7 +14,15 @@ import {
     updatePage,
     type EditorPage,
 } from "./pages";
-import {editPages, removePage, type EditorState} from "./state";
+import {
+    coverAfterMerge,
+    coverAfterMove,
+    coverAfterSplit,
+    editPages,
+    removePage,
+    setCoverPageIndex,
+    type EditorState,
+} from "./state";
 
 export type PageAction =
     | {
@@ -98,7 +106,20 @@ export type PageAction =
         index: number;
         text: string;
         at: number;
+    }
+  /** 把本页设为封面；已是封面时不变 */
+    | {
+        kind: "setCover";
+        index: number;
     };
+
+/** 在同一步里改封面下标，不另开撤销记录 */
+const patchCover = function patchCover(prev: EditorState, next: EditorState, coverPageIndex: number | null): EditorState {
+    if (next === prev || next.present.doc.coverPageIndex === coverPageIndex) {
+        return next;
+    }
+    return {...next, present: {...next.present, doc: {...next.present.doc, coverPageIndex}}};
+};
 
 export interface ActionResult {
     state: EditorState;
@@ -125,7 +146,11 @@ export const applyPageAction = function applyPageAction(state: EditorState, acti
     switch (action.kind) {
         case "movePage": {
             const next = editPages(state, (pages) => movePage(pages, action.from, action.to));
-            return next === state ? {state} : {state: next, select: action.to};
+            if (next === state) {
+                return {state};
+            }
+            const cover = coverAfterMove(state.present.doc.coverPageIndex, action.from, action.to);
+            return {state: patchCover(state, next, cover), select: action.to};
         }
         case "removePage": {
             const next = removePage(state, action.index);
@@ -134,6 +159,10 @@ export const applyPageAction = function applyPageAction(state: EditorState, acti
             }
             const left = pagesOf(next)?.length;
             return left === undefined ? {state: next} : {state: next, select: Math.min(action.index, left - 1)};
+        }
+        case "setCover": {
+            const next = setCoverPageIndex(state, action.index);
+            return {state: next};
         }
         case "duration":
             return {
@@ -163,8 +192,11 @@ export const applyPageAction = function applyPageAction(state: EditorState, acti
             if (next === state) {
                 return {state};
             }
-            const select = key === undefined ? undefined : pageOfKey(next, key);
-            return select === undefined ? {state: next} : {state: next, select};
+            const withCover = action.kind === "split"
+                ? patchCover(state, next, coverAfterSplit(state.present.doc.coverPageIndex, action.index))
+                : next;
+            const select = key === undefined ? undefined : pageOfKey(withCover, key);
+            return select === undefined ? {state: withCover} : {state: withCover, select};
         }
         case "framing":
             return {
@@ -197,7 +229,13 @@ export const applyPageAction = function applyPageAction(state: EditorState, acti
         }
         case "merge": {
             const next = editPages(state, (pages, ctx) => mergeWithNext(pages, ctx, action.index));
-            return next === state ? {state} : {state: next, select: action.index};
+            if (next === state) {
+                return {state};
+            }
+            return {
+                state: patchCover(state, next, coverAfterMerge(state.present.doc.coverPageIndex, action.index)),
+                select: action.index,
+            };
         }
     }
 };

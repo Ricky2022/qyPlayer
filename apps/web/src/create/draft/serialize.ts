@@ -39,6 +39,7 @@ export interface DraftDoc {
     videoVolume: number;
     duckMusic: boolean;
     seed: number;
+    coverPageIndex: number | null;
     pages: EditorPage[] | null;
 }
 
@@ -112,6 +113,7 @@ export const serializeDraft = function serializeDraft(doc: EditorDoc): Serialize
             videoVolume: doc.videoVolume,
             duckMusic: doc.duckMusic,
             seed: doc.seed,
+            coverPageIndex: doc.coverPageIndex,
         },
         files,
     };
@@ -170,6 +172,7 @@ export const draftToContent = function draftToContent(doc: DraftDoc, blobs: Read
         videoVolume: doc.videoVolume,
         duckMusic: doc.duckMusic,
         seed: doc.seed,
+        coverPageIndex: doc.coverPageIndex ?? null,
         pages: doc.pages,
     };
 };

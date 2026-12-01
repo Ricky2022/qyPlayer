@@ -18,7 +18,12 @@ import {
     resetEditor,
     setAspect,
     setDuckMusic,
+    coverAfterMerge,
+    coverAfterMove,
+    coverAfterRemove,
+    coverAfterSplit,
     maxMusicStart,
+    setCoverPageIndex,
     setMusic,
     setMusicStart,
     setMusicVolume,
@@ -136,8 +141,14 @@ describe("编辑状态：设置", () => {
         expect(state.present.id).toBe(base.present.id);
     });
 
-    it("新建时原声开着、配乐音量 100%、起点 0、自动压低配乐", () => {
-        expect(currentDoc(fresh())).toMatchObject({musicVolume: 1, musicStart: 0, videoVolume: 1, duckMusic: true});
+    it("新建时原声开着、配乐音量 100%、起点 0、自动压低配乐、封面默认", () => {
+        expect(currentDoc(fresh())).toMatchObject({
+            musicVolume: 1,
+            musicStart: 0,
+            videoVolume: 1,
+            duckMusic: true,
+            coverPageIndex: null,
+        });
     });
 
     it("拖动同一个音量滑块，1 秒内合并成一步；换一个滑块或间隔更久则另起一步", () => {
@@ -166,6 +177,21 @@ describe("编辑状态：设置", () => {
         expect(currentDoc(merged).musicStart).toBe(25);
         expect(currentDoc(setMusicStart(merged, 200, 9_000, 115)).musicStart).toBe(114);
         expect(setMusicStart(merged, 25, 9_000, 115)).toBe(merged);
+    });
+
+    it("封面页可指定；删除该页回到默认；移动/合并/拆分页下标跟着走", () => {
+        const set = setCoverPageIndex(fresh(), 2);
+        expect(currentDoc(set).coverPageIndex).toBe(2);
+        expect(setCoverPageIndex(set, 2)).toBe(set);
+        expect(currentDoc(setCoverPageIndex(set, null)).coverPageIndex).toBeNull();
+        expect(coverAfterRemove(2, 2)).toBeNull();
+        expect(coverAfterRemove(2, 0)).toBe(1);
+        expect(coverAfterMove(2, 2, 0)).toBe(0);
+        expect(coverAfterMove(1, 0, 2)).toBe(0);
+        expect(coverAfterMerge(3, 1)).toBe(2);
+        expect(coverAfterMerge(1, 1)).toBe(1);
+        expect(coverAfterSplit(2, 0)).toBe(3);
+        expect(coverAfterSplit(0, 0)).toBe(0);
     });
 
     it("导入的配乐按文件对象比较", () => {
@@ -298,6 +324,7 @@ describe("编辑状态：撤销和重做", () => {
     it("转码开关不在历史里（状态里没有它）", () => {
         expect(Object.keys(currentDoc(fresh())).sort()).toEqual([
             "aspect",
+            "coverPageIndex",
             "duckMusic",
             "length",
             "look",
@@ -382,6 +409,7 @@ describe("编辑状态：新建和打开", () => {
             videoVolume: 0.4,
             duckMusic: false,
             seed: 5,
+            coverPageIndex: null,
             pages: null,
         });
         expect(names(state)).toEqual(["照片 1", "照片 2"]);

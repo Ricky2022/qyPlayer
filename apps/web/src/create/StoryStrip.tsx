@@ -31,6 +31,7 @@ const useStyles = createUseStyles({
     number: {left: 3, bottom: 1},
     seconds: {right: 3, bottom: 1},
     kind: {left: 3, top: 2, padding: "0 4px", borderRadius: 3, background: "rgba(0, 0, 0, 0.6)"},
+    cover: {right: 3, top: 2, padding: "0 4px", borderRadius: 3, background: theme.accent, color: theme.onAccent},
     edit: {
         flex: "none",
         alignSelf: "center",
@@ -61,6 +62,8 @@ interface StoryStripProps {
     pages: readonly StripPage[];
     /** 选中的页（没有选中为 null） */
     selected: number | null;
+    /** 封面页下标；null 表示默认第 0 页 */
+    coverPageIndex: number | null;
     /** 桌面上允许拖动排序；手机上用面板里的按钮 */
     draggable: boolean;
     onSelect: (index: number) => void;
@@ -75,6 +78,7 @@ interface TileProps {
     index: number;
     page: StripPage;
     selected: boolean;
+    isCover: boolean;
     draggable: boolean;
     dropBefore: boolean;
     stripRef: React.RefObject<HTMLDivElement | null>;
@@ -87,7 +91,7 @@ interface TileProps {
 
 /** 一页的缩略图按钮：页码、时长，视频和拼图页另有标记 */
 // eslint-disable-next-line @stylistic/max-len
-const Tile = function Tile({controller, index, page, selected, draggable, dropBefore, stripRef, onSelect, onDragStart, onDragOver, onDrop, onDragEnd}: TileProps) {
+const Tile = function Tile({controller, index, page, selected, isCover, draggable, dropBefore, stripRef, onSelect, onDragStart, onDragOver, onDrop, onDragEnd}: TileProps) {
     const classes = useStyles();
     const {t} = useI18n();
     const {buttonRef, canvasRef} = useLazyThumbnail(controller, index, stripRef);
@@ -130,6 +134,7 @@ const Tile = function Tile({controller, index, page, selected, draggable, dropBe
                 s
             </span>
             {page.kind !== "photo" && <span className={`${classes.label} ${classes.kind}`}>{t(page.kind === "video" ? "storyKindVideo" : "storyKindCollage")}</span>}
+            {isCover && <span className={`${classes.label} ${classes.cover}`}>{t("storyCoverBadge")}</span>}
         </button>
     );
 };
@@ -139,12 +144,13 @@ const Tile = function Tile({controller, index, page, selected, draggable, dropBe
  * 桌面上可拖动排序，选中后 Alt+←/→ 前后移动、Delete 删除，←/→ 切换选中页。
  */
 // eslint-disable-next-line @stylistic/max-len
-export const StoryStrip = function StoryStrip({controller, pages, selected, draggable, onSelect, onMove, onRemove, onEditPage}: StoryStripProps) {
+export const StoryStrip = function StoryStrip({controller, pages, selected, coverPageIndex, draggable, onSelect, onMove, onRemove, onEditPage}: StoryStripProps) {
     const classes = useStyles();
     const {t} = useI18n();
     const stripRef = useRef<HTMLDivElement>(null);
     const [dragFrom, setDragFrom] = useState<number | null>(null);
     const [dropAt, setDropAt] = useState<number | null>(null);
+    const resolvedCover = coverPageIndex ?? 0;
 
     // 选中页滚到可见位置；焦点本来就在条里时，焦点跟着选中页走（键盘移动页之后不会丢）
     useEffect(() => {
@@ -197,6 +203,7 @@ export const StoryStrip = function StoryStrip({controller, pages, selected, drag
                             index={index}
                             page={page}
                             selected={index === selected}
+                            isCover={index === resolvedCover}
                             draggable={draggable}
                             dropBefore={dragFrom !== null && dropAt === index && dragFrom !== index}
                             stripRef={stripRef}

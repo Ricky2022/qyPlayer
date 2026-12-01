@@ -19,7 +19,8 @@
         "templateId": { "type": "string" },
         "seed": { "type": "integer" },
         "transition": { "type": "string" },
-        "plan": { "description": "Private. The page plan the creator saved after single-page edits (used to continue editing); players ignore it." }
+        "plan": { "description": "Private. The page plan the creator saved after single-page edits (used to continue editing); players ignore it." },
+        "coverPageIndex": { "type": "integer", "minimum": 0, "description": "Private. Zero-based page index used for cover.jpg when saving; players ignore it." }
       }
     },
     "canvas": {

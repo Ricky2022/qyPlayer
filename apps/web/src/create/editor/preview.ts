@@ -62,6 +62,7 @@ export const buildOptionsOf = function buildOptionsOf(doc: EditorDoc): BuildOpti
         musicVolume: doc.musicVolume,
         musicStart: doc.musicStart,
         duck: doc.duckMusic ? DUCKED_MUSIC_GAIN : 1,
+        coverPageIndex: doc.coverPageIndex,
     };
 };
 

@@ -85,6 +85,8 @@ interface PagePanelProps {
     actualDuration: number;
     /** 画面比例（已解析），决定各张数的默认版式 */
     aspect: AspectRatio;
+    /** 封面页下标；null 表示默认第 0 页 */
+    coverPageIndex: number | null;
     mediaOf: (key: number) => PageMediaInfo | undefined;
     ctx: PageContext;
     onAction: (action: PageAction) => void;
@@ -166,7 +168,8 @@ const ClipControls = function ClipControls({index, page, total, actualDuration, 
 };
 
 /** “本页”面板（docs/dev-0.4.1.md 7）：按页的类型（单张、拼图、视频）显示适用的控件 */
-export const PagePanel = function PagePanel({index, pages, actualDuration, aspect, mediaOf, ctx, onAction, onFrame}: PagePanelProps) {
+// eslint-disable-next-line @stylistic/max-len
+export const PagePanel = function PagePanel({index, pages, actualDuration, aspect, coverPageIndex, mediaOf, ctx, onAction, onFrame}: PagePanelProps) {
     const classes = useStyles();
     const {t} = useI18n();
     const page = index === null ? undefined : pages[index];
@@ -181,6 +184,8 @@ export const PagePanel = function PagePanel({index, pages, actualDuration, aspec
     const count = page.items.length;
     const isVideo = ctx.isVideo(page.items[0]!.key);
     const kind = isVideo ? t("pageKindVideo") : count > 1 ? t("pageKindCollage", {count}) : t("pageKindPhoto");
+    const resolvedCover = coverPageIndex ?? 0;
+    const isCover = index === resolvedCover;
     const act = (action: PageAction): void => onAction(action);
     const fixedSeconds = page.duration;
     const auto = fixedSeconds === undefined;
@@ -358,10 +363,19 @@ export const PagePanel = function PagePanel({index, pages, actualDuration, aspec
                     <button className={classes.small} disabled={mergeWithNext(pages, ctx, index) === null} onClick={() => act({kind: "merge", index})}>
                         {t("pageMerge")}
                     </button>
+                    <button
+                        className={classes.small}
+                        disabled={isCover}
+                        aria-pressed={isCover}
+                        onClick={() => act({kind: "setCover", index})}
+                    >
+                        {isCover ? t("pageCoverCurrent") : t("pageSetCover")}
+                    </button>
                     <button className={`${classes.small} ${classes.danger}`} onClick={() => act({kind: "removePage", index})}>
                         {t("pageDelete")}
                     </button>
                 </div>
+                <p className={classes.hint}>{t("pageCoverNote")}</p>
                 <p className={classes.hint}>{t("pageDeleteNote")}</p>
             </fieldset>
         </div>

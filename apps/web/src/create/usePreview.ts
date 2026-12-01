@@ -114,6 +114,9 @@ export const usePreview = function usePreview(doc: EditorDoc, defaultTitleWord: 
         duckMusic: doc.duckMusic,
         musicStart: doc.musicStart,
     };
+    // 封面只影响保存时的 cover.jpg，不触发预览重生成
+    const coverRef = useRef(doc.coverPageIndex);
+    coverRef.current = doc.coverPageIndex;
 
     const applyTitle = (title: string, subtitle: string): boolean => {
         const current = resultRef.current;
@@ -164,6 +167,7 @@ export const usePreview = function usePreview(doc: EditorDoc, defaultTitleWord: 
                             music,
                             seed,
                             pages,
+                            coverPageIndex: coverRef.current,
                             title: titleRef.current,
                             subtitle: subtitleRef.current,
                             showTitle,

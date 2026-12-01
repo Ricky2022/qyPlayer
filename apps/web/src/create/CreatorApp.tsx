@@ -478,7 +478,7 @@ export const CreatorApp = function CreatorApp() {
                 failedToTranscode = outcome.failed;
             }
             setProgress(null);
-            ({manifest, files} = await addCover(manifest, files));
+            ({manifest, files} = await addCover(manifest, files, current.coverPageIndex));
             const blob = await writePackage(manifest, files);
             const fileName = safeFileName(manifest.title, t("defaultTitleWord"));
             let saved: boolean;
@@ -810,6 +810,7 @@ export const CreatorApp = function CreatorApp() {
                     controller={result.controller}
                     pages={stripPages}
                     selected={selected}
+                    coverPageIndex={doc.coverPageIndex}
                     draggable={desktopLayout}
                     onSelect={selectPage}
                     onMove={(from, to) => onPageAction({kind: "movePage", from, to})}
@@ -887,6 +888,7 @@ export const CreatorApp = function CreatorApp() {
             // eslint-disable-next-line @typescript-eslint/strict-boolean-expressions
             actualDuration={(selected !== null && result?.manifest.pages[selected]?.duration) || 4}
             aspect={pageAspect}
+            coverPageIndex={doc.coverPageIndex}
             mediaOf={(key) => {
                 const m = mediaByKey.get(key);
                 return m && {name: m.fileName, url: urlFor(m), video: m.type === "video", duration: m.duration ?? 0, hasAudio: m.hasAudio === true};

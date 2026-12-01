@@ -171,6 +171,12 @@ export const restorePackage = async function restorePackage(opened: OpenedPackag
             // 旧包没有 duck：按新影片的默认打开压低；写过 duck 的包按它是否小于 1
             duckMusic: manifest.bgm?.duck === undefined ? true : manifest.bgm.duck < 1,
             seed,
+            coverPageIndex: (() => {
+                const index = generator?.coverPageIndex;
+                return typeof index === "number" && Number.isInteger(index) && index >= 0 && index < manifest.pages.length
+                    ? index
+                    : null;
+            })(),
             pages,
             music: await restoreMusic(opened, options.builtinTracks ?? BUILTIN_TRACKS),
         },
