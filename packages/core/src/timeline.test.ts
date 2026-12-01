@@ -483,6 +483,29 @@ describe("bgm helpers", () => {
         expect(bgmPositionAt(shortNoLoop, 25)).toBeNull();
         expect(bgmPositionAt(shortNoLoop, 9)).toBe(9);
     });
+
+    it("bgm.start 把位置整体前移；缺省 0 与旧包相同；循环时对曲长取模", () => {
+        expect(bgmPositionAt(base, 0)).toBe(0);
+        const started = variant((x) => {
+            x.bgm.start = 20;
+        });
+        expect(bgmPositionAt(started, 0)).toBe(20);
+        expect(bgmPositionAt(started, 5)).toBe(25);
+        const shortLoop = variant((x) => {
+            // eslint-disable-next-line max-nested-callbacks
+            x.assets.find((a: any) => a.id === "a001").duration = 30;
+            x.bgm.loop = true;
+            x.bgm.start = 20;
+        });
+        expect(bgmPositionAt(shortLoop, 15)).toBeCloseTo(5, 6);
+        const shortNoLoop = variant((x) => {
+            // eslint-disable-next-line max-nested-callbacks
+            x.assets.find((a: any) => a.id === "a001").duration = 25;
+            x.bgm.start = 20;
+        });
+        expect(bgmPositionAt(shortNoLoop, 0)).toBe(20);
+        expect(bgmPositionAt(shortNoLoop, 5)).toBeNull();
+    });
 });
 
 describe("videoAudioGain (A-05)", () => {

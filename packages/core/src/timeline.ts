@@ -439,7 +439,7 @@ export const bgmGainAt = function bgmGainAt(manifest: Manifest, t: number): numb
     return manifest.bgm ? bgmFadeGainAt(manifest, t) * bgmDuckAt(manifest, t) : 0;
 };
 
-/** 背景音乐在影片时间 t 应处的音频位置（秒）。循环时对音频时长取模；不循环且音频已播完返回 null。 */
+/** 背景音乐在影片时间 t 应处的音频位置（秒）。位置 = (bgm.start ?? 0) + 影片时间；循环时对曲长取模；不循环且已越过曲尾返回 null。 */
 export const bgmPositionAt = function bgmPositionAt(manifest: Manifest, t: number): number | null {
     const bgm = manifest.bgm;
     if (!bgm) {
@@ -450,11 +450,12 @@ export const bgmPositionAt = function bgmPositionAt(manifest: Manifest, t: numbe
         return null;
     }
     const time = Math.min(Math.max(t, 0), manifest.duration);
+    const position = (bgm.start ?? 0) + time;
     // eslint-disable-next-line @typescript-eslint/strict-boolean-expressions
     if (bgm.loop) {
-        return time % asset.duration;
+        return position % asset.duration;
     }
-    return time < asset.duration ? time : null;
+    return position < asset.duration ? position : null;
 };
 
 /** 视频原声每页开头淡入、结尾淡出的时长（秒，docs/dev-0.3.0.md T-21） */

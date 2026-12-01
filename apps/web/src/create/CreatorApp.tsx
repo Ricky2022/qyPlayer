@@ -51,6 +51,7 @@ import {
     setDuckMusic,
     setLook,
     setMusic,
+    setMusicStart,
     setMusicVolume,
     setSeed,
     setShowTitle,
@@ -307,10 +308,10 @@ export const CreatorApp = function CreatorApp() {
         }
     }, [applyTitle, doc.title, doc.subtitle, result]);
 
-    // 音量改了（包括撤销重做）直接更新预览的清单，拖滑块时边播边听
+    // 音量或配乐起点改了（包括撤销重做）直接更新预览的清单，拖滑块时边播边听
     useEffect(() => {
-        applyAudio(doc.musicVolume, doc.videoVolume, doc.duckMusic);
-    }, [applyAudio, doc.musicVolume, doc.videoVolume, doc.duckMusic, result]);
+        applyAudio(doc.musicVolume, doc.videoVolume, doc.duckMusic, doc.musicStart);
+    }, [applyAudio, doc.musicVolume, doc.videoVolume, doc.duckMusic, doc.musicStart, result]);
 
     // 预览重新生成后停留在选中的页（docs/dev-0.4.1.md 7）
     useEffect(() => {
@@ -864,6 +865,7 @@ export const CreatorApp = function CreatorApp() {
             onLength={(length) => applyFilm((state) => setLength(state, length))}
             onMusic={(music) => apply((state) => setMusic(state, music))}
             onMusicVolume={(volume, at) => apply((state) => setMusicVolume(state, volume, at))}
+            onMusicStart={(seconds, at, duration) => apply((state) => setMusicStart(state, seconds, at, duration))}
             onVideoVolume={(volume, at) => apply((state) => setVideoVolume(state, volume, at))}
             onDuckMusic={(duck) => apply((state) => setDuckMusic(state, duck))}
             onPickMusic={() => musicInput.current?.click()}

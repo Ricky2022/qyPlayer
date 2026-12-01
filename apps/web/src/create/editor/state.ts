@@ -61,6 +61,8 @@ export interface EditorDoc {
     music: MusicChoice;
     /** 配乐音量，0 到 1。没选配乐时保留，选回来仍是这个值 */
     musicVolume: number;
+    /** 配乐起点（秒）。没选配乐时保留，选回来仍是这个值 */
+    musicStart: number;
     /** 整片的视频原声音量，0 到 1 */
     videoVolume: number;
     /** 视频有声音时把配乐压到 DUCKED_MUSIC_GAIN */
@@ -113,6 +115,7 @@ const initialDoc = function initialDoc(seed: number, templateId: string): Editor
         length: "long",
         music: {kind: "builtin", trackId: DEFAULT_BUILTIN_TRACK_ID},
         musicVolume: 1,
+        musicStart: 0,
         videoVolume: 1,
         duckMusic: true,
         seed,
@@ -311,6 +314,26 @@ export const setMusicVolume = function setMusicVolume(state: EditorState, value:
 /** 修改整片的视频原声音量，合并规则同配乐音量 */
 export const setVideoVolume = function setVideoVolume(state: EditorState, value: number, at: number): EditorState {
     return setVolumeField(state, "videoVolume", value, at);
+};
+
+/** 配乐起点允许的最大秒数：至少留 1 秒可播；曲长短于 1 秒则为 0 */
+export const maxMusicStart = function maxMusicStart(durationSeconds: number): number {
+    return Math.max(0, Math.floor(durationSeconds) - 1);
+};
+
+/** 修改配乐起点（秒）。连续拖动合并规则同音量滑块 */
+export const setMusicStart = function setMusicStart(state: EditorState, value: number, at: number, trackDuration?: number): EditorState {
+    const doc = state.present.doc;
+    const capped = trackDuration === undefined ? value : Math.min(value, maxMusicStart(trackDuration));
+    const next = Math.max(0, Math.round(capped));
+    if (doc.musicStart === next) {
+        return state;
+    }
+    const edited = {...doc, musicStart: next};
+    if (tweakMerges(state, "musicStart", at)) {
+        return {...state, present: {id: state.present.id, doc: edited}, lastTitleAt: null, lastTweak: {key: "musicStart", at}};
+    }
+    return commit(state, edited, null, {key: "musicStart", at});
 };
 
 /** 视频有声音时是否压低配乐。不影响已记住的配乐音量 */

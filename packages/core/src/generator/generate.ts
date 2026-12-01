@@ -90,6 +90,8 @@ export interface MusicInput {
     volume?: number;
     /** 有声视频页上配乐的增益系数（0 到 1），写进 bgm.duck；缺省 1，不压低 */
     duck?: number;
+    /** 配乐起点（秒），写进 bgm.start；缺省 0 */
+    start?: number;
 }
 
 export interface GenerateOptions {
@@ -647,6 +649,8 @@ export const generateManifest = function generateManifest(options: GenerateOptio
             fadeOut: round3(Math.min(GENERATOR_LIMITS.bgmFadeOutSeconds, filmSeconds / 2)),
             // 总是写出来：重新打开时据此区分“关掉了压低”和“旧包没有这个字段”
             duck: music.duck ?? 1,
+            // 总是写出来：重新打开时还原起点；缺省 0 与旧包行为一致
+            start: music.start ?? 0,
         };
     }
 

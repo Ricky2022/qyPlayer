@@ -93,7 +93,8 @@ export const createAudioMixer = function createAudioMixer(manifest: Manifest, re
         }
         const buffer = await loadMusic();
         const loop = bgm.loop === true;
-        if (!loop && from >= buffer.duration) {
+        const offset = (bgm.start ?? 0) + from;
+        if (!loop && offset >= buffer.duration) {
             return;
         }
         const source = ctx.createBufferSource();
@@ -105,7 +106,8 @@ export const createAudioMixer = function createAudioMixer(manifest: Manifest, re
         scheduleGain(fade.gain, bgmGainCurve(manifest, from, to), from);
         scheduleGain(duck.gain, bgmDuckCurve(manifest, from, to), from);
         source.connect(fade).connect(duck).connect(ctx.destination);
-        source.start(0, loop ? from % buffer.duration : from);
+        // 起点与播放器相同：位置 = start + 影片时间（循环时对曲长取模）
+        source.start(0, loop ? offset % buffer.duration : offset);
     };
 
     const mixVideoSound = async (ctx: OfflineAudioContext, from: number, to: number): Promise<void> => {

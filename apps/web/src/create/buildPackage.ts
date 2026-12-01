@@ -61,6 +61,8 @@ export interface BuildOptions {
     musicVolume?: number;
     /** 有声视频页上配乐的增益（0 到 1），写进 bgm.duck；缺省 1 */
     duck?: number;
+    /** 配乐起点（秒），写进 bgm.start；缺省 0 */
+    musicStart?: number;
     /** 缺省时用生成器的默认标题。空字符串写进清单，并且不画片头 */
     title?: string;
     /** 副标题；写进清单，用于重新打开时还原 */
@@ -151,6 +153,8 @@ export const planPackage = function planPackage(options: BuildOptions): {
             ...options.music.license !== undefined && {license: options.music.license},
             ...options.musicVolume !== undefined && {volume: options.musicVolume},
             ...options.duck !== undefined && {duck: options.duck},
+            // 总是写出来：重新打开时还原；按曲长截断，至少留 1 秒可播
+            start: Math.max(0, Math.min(options.musicStart ?? 0, Math.max(0, Math.floor(options.music.duration) - 1))),
         };
     }
 

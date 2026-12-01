@@ -60,10 +60,23 @@ describe("buildPackage", () => {
             seed: 1,
         });
         expect(manifest.bgm?.assetId).toBe("bgm");
+        expect(manifest.bgm?.start).toBe(0);
         expect(manifest.assets.find((a) => a.id === "bgm")).toMatchObject({src: "audio/bgm.m4a", duration: 20, title: "song", license: "CC0"});
         const opened = await openPackage(blob);
         expect(await (await opened.readBlob("audio/bgm.m4a")).text()).toBe("music");
         await opened.close();
+    });
+
+    it("writes bgm.start and clamps it to the track length", async () => {
+        const base = {
+            media: [photo("a.jpg", 1600, 1067), photo("b.jpg", 1600, 1067)],
+            music: {blob: new Blob(["music"]), mimeType: "audio/mpeg", duration: 60, title: "song"},
+            templateId: "clean" as const,
+            seed: 1,
+        };
+        expect((await buildPackage({...base, musicStart: 20})).manifest.bgm?.start).toBe(20);
+        expect((await buildPackage({...base, musicStart: 200})).manifest.bgm?.start).toBe(59);
+        expect((await buildPackage(base)).manifest.bgm?.start).toBe(0);
     });
 
     it("is deterministic for the same input and seed apart from id and time", async () => {

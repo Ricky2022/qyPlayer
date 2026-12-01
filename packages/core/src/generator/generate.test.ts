@@ -902,9 +902,16 @@ describe("混音（格式 0.4）", () => {
             ],
         });
         expect(m.videoVolume).toBe(1);
-        expect(m.bgm).toMatchObject({volume: 0.8, duck: 0.3});
+        expect(m.bgm).toMatchObject({volume: 0.8, duck: 0.3, start: 0});
         expect(m.pages[1]!.items[0]!.muted).toBe(true);
         expect(m.pages[0]!.items[0]).not.toHaveProperty("muted");
+        expectValid(m);
+    });
+
+    it("配乐起点写进 bgm.start；缺省 0", () => {
+        expect(gen({media: landscapePhotos(2), music: music(60)}).bgm).toMatchObject({start: 0});
+        const m = gen({media: landscapePhotos(2), music: {...music(60), start: 20}});
+        expect(m.bgm).toMatchObject({start: 20});
         expectValid(m);
     });
 

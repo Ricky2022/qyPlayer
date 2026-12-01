@@ -18,7 +18,9 @@ import {
     resetEditor,
     setAspect,
     setDuckMusic,
+    maxMusicStart,
     setMusic,
+    setMusicStart,
     setMusicVolume,
     setSeed,
     selectedMedia,
@@ -134,8 +136,8 @@ describe("编辑状态：设置", () => {
         expect(state.present.id).toBe(base.present.id);
     });
 
-    it("新建时原声开着、配乐音量 100%、自动压低配乐", () => {
-        expect(currentDoc(fresh())).toMatchObject({musicVolume: 1, videoVolume: 1, duckMusic: true});
+    it("新建时原声开着、配乐音量 100%、起点 0、自动压低配乐", () => {
+        expect(currentDoc(fresh())).toMatchObject({musicVolume: 1, musicStart: 0, videoVolume: 1, duckMusic: true});
     });
 
     it("拖动同一个音量滑块，1 秒内合并成一步；换一个滑块或间隔更久则另起一步", () => {
@@ -152,6 +154,18 @@ describe("编辑状态：设置", () => {
         const ducked = setDuckMusic(late, false);
         expect(ducked.present.doc.duckMusic).toBe(false);
         expect(setDuckMusic(ducked, false)).toBe(ducked);
+    });
+
+    it("配乐起点按秒取整，受曲长限制，连续拖动可合并", () => {
+        expect(maxMusicStart(115)).toBe(114);
+        expect(maxMusicStart(0.5)).toBe(0);
+        const start = setMusicStart(fresh(), 20.4, 0, 115);
+        expect(currentDoc(start).musicStart).toBe(20);
+        const merged = setMusicStart(start, 25, TWEAK_MERGE_MS, 115);
+        expect(merged.present.id).toBe(start.present.id);
+        expect(currentDoc(merged).musicStart).toBe(25);
+        expect(currentDoc(setMusicStart(merged, 200, 9_000, 115)).musicStart).toBe(114);
+        expect(setMusicStart(merged, 25, 9_000, 115)).toBe(merged);
     });
 
     it("导入的配乐按文件对象比较", () => {
@@ -289,6 +303,7 @@ describe("编辑状态：撤销和重做", () => {
             "look",
             "media",
             "music",
+            "musicStart",
             "musicVolume",
             "pages",
             "seed",
@@ -363,6 +378,7 @@ describe("编辑状态：新建和打开", () => {
             look: "original",
             music: {kind: "none"},
             musicVolume: 1,
+            musicStart: 0,
             videoVolume: 0.4,
             duckMusic: false,
             seed: 5,
