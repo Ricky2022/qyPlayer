@@ -81,6 +81,33 @@ describe("发布说明", () => {
     });
 });
 
+describe("iOS 播放器工程（0.6.2）", () => {
+    it("tauri.conf 声明 iOS 最低版本与 .qyp exportedType", () => {
+        const conf = JSON.parse(read("apps/desktop-player/src-tauri/tauri.conf.json")) as {
+            bundle: {
+                iOS?: {minimumSystemVersion?: string};
+                fileAssociations: {
+                    ext: string[];
+                    exportedType?: {identifier: string};
+                }[];
+            };
+        };
+        expect(conf.bundle.iOS?.minimumSystemVersion).toBe("15.0");
+        const qyp = conf.bundle.fileAssociations.find((a) => a.ext.includes("qyp"));
+        expect(qyp?.exportedType?.identifier).toBe("io.github.ricky2022.qyplayer.qyp");
+    });
+
+    it("package.json 有 ios:init / ios:dev / ios:build，且 gen/apple 基线存在", () => {
+        const pkg = JSON.parse(read("apps/desktop-player/package.json")) as {scripts: Record<string, string>};
+        expect(pkg.scripts["ios:init"]).toContain("tauri ios init");
+        expect(pkg.scripts["ios:dev"]).toContain("tauri ios dev");
+        expect(pkg.scripts["ios:build"]).toContain("tauri ios build");
+        expect(existsSync(resolve(ROOT, "apps/desktop-player/src-tauri/gen/apple/project.yml"))).toBe(true);
+        expect(existsSync(resolve(ROOT, "apps/desktop-player/src-tauri/Info.ios.plist"))).toBe(true);
+        expect(existsSync(resolve(ROOT, "scripts/init-ios-player.sh"))).toBe(true);
+    });
+});
+
 describe("安装包协议页", () => {
     const licensePath = "apps/desktop-common/nsis/license.zh-CN.txt";
     const SEPARATOR = "──────── 以下为许可证英文原文 ────────\n\n";

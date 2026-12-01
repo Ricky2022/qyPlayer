@@ -19,7 +19,7 @@ apps/web/public/samples/
 /target/
 apps/*/src-tauri/gen/
 
-# Android 工程：由 CI 上的 tauri android init 生成后提交进仓库（0.5.0 起），只忽略构建产物和签名密钥
+# Android / iOS 工程：init 后提交进仓库，只忽略构建产物和签名密钥
 !apps/desktop-player/src-tauri/gen/
 # Tauri 构建时生成的权限 schema
 apps/desktop-player/src-tauri/gen/schemas/
@@ -36,3 +36,12 @@ apps/desktop-player/src-tauri/gen/android/tauri.settings.gradle
 apps/desktop-player/src-tauri/gen/android/app/tauri.properties
 apps/desktop-player/src-tauri/gen/android/app/src/main/jniLibs/
 apps/desktop-player/src-tauri/gen/android/app/src/main/assets/
+# iOS（Tauri 路径为 gen/apple）：忽略 Xcode / CocoaPods / Rust 链接产物
+apps/desktop-player/src-tauri/gen/apple/xcuserdata/
+apps/desktop-player/src-tauri/gen/apple/**/xcuserdata/
+apps/desktop-player/src-tauri/gen/apple/build/
+apps/desktop-player/src-tauri/gen/apple/Externals/
+apps/desktop-player/src-tauri/gen/apple/Pods/
+apps/desktop-player/src-tauri/gen/apple/Podfile.lock
+apps/desktop-player/src-tauri/gen/apple/*.xcodeproj/
+apps/desktop-player/src-tauri/gen/apple/*.xcworkspace/

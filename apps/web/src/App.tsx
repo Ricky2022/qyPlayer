@@ -4,7 +4,7 @@ import {listen} from "@tauri-apps/api/event";
 import {openPackage} from "@qyplayer/qyp";
 import type {ByteSource} from "@qyplayer/qyp";
 import {AboutDialog} from "./AboutDialog";
-import {isAndroidShell} from "./android";
+import {isMobileShell} from "./android";
 import {RECEIVED_FILE_EVENT, isDesktop, readInitialFile, shellFile} from "./desktop";
 import {useI18n, type MessageKey} from "./i18n";
 import {describeError} from "./messages";
@@ -211,7 +211,7 @@ export const App = function App({initialSource}: AppProps) {
 
     // 兜底：事件因为权限或时序没送到时，回到前台再问一次壳有没有新文件
     useEffect(() => {
-        if (!isAndroidShell()) {
+        if (!isMobileShell()) {
             return;
         }
         const check = (): void => {
@@ -294,9 +294,9 @@ export const App = function App({initialSource}: AppProps) {
                 <input
                     ref={inputRef}
                     type="file"
-                    // Android 的系统文件选择器按 accept 过滤，它不认识 .qyp，会把我们的包显示成不可选；
+                    // 手机系统文件选择器按 accept 过滤，往往不认识 .qyp，会把包显示成不可选；
                     // 壳里干脆不限类型，选错文件由打开时的校验给出提示
-                    {...isAndroidShell() ? {} : {accept: ".qyp,application/zip"}}
+                    {...isMobileShell() ? {} : {accept: ".qyp,application/zip"}}
                     hidden
                     onChange={(e) => {
                         const file = e.target.files?.[0];
@@ -309,7 +309,7 @@ export const App = function App({initialSource}: AppProps) {
                 <button className={classes.open} disabled={busy} onClick={() => inputRef.current?.click()}>
                     {checking ? t("homeChecking") : busy ? t("homeOpening") : t("homeOpen")}
                 </button>
-                {!isAndroidShell() && <p className={classes.hint}>{t("homeDrop")}</p>}
+                {!isMobileShell() && <p className={classes.hint}>{t("homeDrop")}</p>}
                 <p className={classes.privacy}>{t("homePrivacy")}</p>
                 {/* 示例和制作页只在网页版提供，桌面播放器里没有这两样 */}
                 {!isDesktop() && (

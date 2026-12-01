@@ -2,7 +2,7 @@
 
 0.6.2 是制作器的下一版（P1），包格式升到 **0.5**。格式改动（P1-1、P1-2、P1-5）合并成一次升级，同一个版本发布；排序与规则见 [`editor-roadmap.md`](./editor-roadmap.md)。
 
-**本分支 / 本 PR 已落地 P1-1～P1-5。** iOS、Linux 打包、GitHub Release 工作流改动留给后续切片，不要在本切片里做。
+**本分支 / 本 PR 已落地 P1-1～P1-5 与 iOS 播放器工程基线。** Linux 打包、GitHub Release / CI 工作流改动留给后续切片；**不**打 `v0.6.2` tag、**不**改 README 下载链接。
 
 ## 1. 本版范围总览
 
@@ -13,7 +13,7 @@
 | P1-3 封面选择 | **做** | 页面条选封面；整页中点画面；记在 `generator.coverPageIndex` |
 | P1-4 导出边写盘 + 可选分辨率 | **做** | 先选路径边编码边写；1080p / 720p；不改包格式 |
 | P1-5 画面比例 1:1、4:3 | **做** | 画布 1080×1080、1440×1080；版式沿用 16:9；MP4 按画布 |
-| iOS 播放器 | 后做 | Tauri 2 壳，对齐现有 Android 播放器能力 |
+| iOS 播放器 | **做** | Tauri 2 `gen/apple` 基线 + 配置；真机构建须在 Mac |
 | Linux 包（AppImage、.deb） | 后做 | 播放器与制作器，本地与 CI |
 | GitHub Actions | 后做 | 保留 Windows + Android；再加 Linux；iOS 用 macOS runner |
 
@@ -156,50 +156,94 @@
 - 自动比例（`auto`）仍只在 16:9 / 9:16 之间选择，不自动落到 1:1 或 4:3。
 - 720p 对新比例与旧比例同一缩放规则（×2/3），避免再写一套硬编码尺寸。
 
-## 8. 后续切片（不在本 PR）
+## 8. iOS 播放器实现要点
 
-### 8.1 iOS 播放器
+与 Android 一样复用 `apps/web` 的播放器前端（`frontendDist: dist-player`），不另做一套 UI。Tauri 2 把 iOS 工程放在 **`apps/desktop-player/src-tauri/gen/apple`**（不是 `gen/ios`）。
 
-Tauri 2 壳，能力对齐现有 Android（`apps/desktop-player/src-tauri/gen/android`）：打开 .qyp、分享/打开方式、旋转、全屏、常亮。正式签名 IPA 需要 Apple 开发者账号和 Mac；本版先加工程与 CI。
+| 位置 | 内容 |
+| --- | --- |
+| `tauri.conf.json` | `bundle.iOS.minimumSystemVersion: "15.0"`；`fileAssociations` 增加 `exportedType`（自定义 `.qyp` UTI） |
+| `Info.ios.plist` | 与 `tauri.conf.json` 同级，合并横竖屏方向 |
+| `gen/apple/` | 模板对齐的基线（Sources、Assets、Info.plist、project.yml…）；Mac 上 `ios:init` 刷新后提交 |
+| `src/lib.rs` | iOS 上 `RunEvent::Opened` → 拷入 `received/` + `pending.txt` + `qyp-file-received`；并轮询 pending（与 Android 同约定） |
+| `apps/web` | `isMobileShell`：iOS 上也常亮、选文件不限 `.qyp` |
+| 脚本 | `pnpm --filter @qyplayer/desktop-player ios:{init,dev,build}`；`scripts/init-ios-player.sh` |
 
-### 8.2 Linux 与 CI
+### 8.1 在 Mac 上构建 / 运行
 
-播放器与制作器的 AppImage、.deb，本地与 CI 都构建。GitHub Actions：继续保留 Windows + Android 产物；再加 Linux job；iOS 用 macOS runner。
+前置：macOS、Xcode（含命令行工具）、Rust（`rustup target add aarch64-apple-ios aarch64-apple-ios-sim`）、本仓库依赖已 `pnpm install`。
 
-## 9. 验收
+```bash
+# 一键：构建前端 + tauri ios init --ci
+./scripts/init-ios-player.sh
 
-### 9.1 P1-1
+# 或分步
+pnpm --filter @qyplayer/web build:player
+pnpm --filter @qyplayer/desktop-player ios:init   # 刷新 gen/apple
+pnpm --filter @qyplayer/desktop-player ios:dev    # 模拟器或已连接真机
+pnpm --filter @qyplayer/desktop-player ios:build  # release
+```
+
+也可用 Xcode 打开 `gen/apple` 里生成的 `.xcodeproj` / workspace（`ios:init` 之后才有完整工程）。
+
+### 8.2 签名 IPA（本切片不产出）
+
+- 需要 **Apple Developer** 账号、证书与描述文件；Team ID 用环境变量 **`APPLE_DEVELOPMENT_TEAM`**（或本机 Xcode 登录账号），**不要**把 Team ID / 证书写进仓库。
+- `tauri ios build` 在配置好签名后可导出；分发 IPA（TestFlight / Ad Hoc）不在本切片、也不改 `release.yml`。
+- 在没有 Mac 构建产物之前，用 **iPhone Safari** 打开网页播放器（Pages / 本地 `pnpm --filter @qyplayer/web` 开发服）即可验收 0.5 包的说明文字、配乐起点、封面与新比例。
+
+### 8.3 取舍
+
+- Linux 云环境的 `@tauri-apps/cli` **没有** `ios` 子命令，无法在此跑 `tauri ios init/build`；仓库提交的是可审阅基线 + 配置，Mac 上 init 后应再提交真实 `gen/apple`。
+- Android 仍用手工 `MainActivity` 收 intent；iOS 走官方 `fileAssociations` + `RunEvent::Opened`，前端事件名不变（`qyp-file-received`）。
+- 本切片**不**改 GitHub Actions；日后 CI 可用 `macos-latest` runner：`pnpm --filter @qyplayer/web build:player` → `ios:init` → `ios:build`，Secrets 里放签名材料。
+
+## 9. 后续切片（不在本 PR）
+
+### 9.1 Linux 与 CI
+
+播放器与制作器的 AppImage、.deb，本地与 CI 都构建。GitHub Actions：继续保留 Windows + Android 产物；再加 Linux job；iOS 用 macOS runner（见 §8.3）。
+
+## 10. 验收
+
+### 10.1 P1-1
 
 - 某页填写说明后，预览、保存的包在播放器里、导出的 MP4 里，文字位置和淡入淡出一致。
 - 留空的页包内没有 caption 图片。
 - 重新打开后文字仍可编辑。
 - 新播放器能打开 0.1～0.4 的旧包；用只支持到 0.4 的播放器打开 0.5 包时提示版本不支持。
 
-### 9.2 P1-2
+### 10.2 P1-2
 
 - 起点设为 20 秒时，编辑器预览、播放器、导出的 MP4 第一声都是曲子的第 20 秒。
 - 旧包没有 `bgm.start` 时行为与从前相同（从 0 起）。
 - 设置面板有滑块与试听按钮；中英文文案齐全。
 
-### 9.3 P1-3
+### 10.3 P1-3
 
 - 把第 3 页设为封面，保存后播放器首页 / 系统文件预览显示第 3 页中点画面。
 - 重新打开后仍是第 3 页；删掉该页后回到默认（第 1 页）。
 - 中英文文案齐全。
 
-### 9.4 P1-4
+### 10.4 P1-4
 
 - 支持边写盘时，导出 15 分钟影片页面内存不随进度持续上涨；中途取消不留下半截正式文件。
 - 720p 输出为 1280×720 或 720×1280。
 - 不支持边写盘时退回内存导出，并保留长片确认。
 
-### 9.5 P1-5
+### 10.5 P1-5
 
 - 四种比例下各版式格子不重叠、不出画布。
 - 播放器横竖屏画面居中不变形。
 - 1080p 导出尺寸与画布一致（1:1 → 1080×1080，4:3 → 1440×1080）。
 - 中英文文案齐全。
 
-### 9.6 公共
+### 10.6 iOS
+
+- Mac 上 `ios:init` / `ios:dev` 能启动播放器；能打开 0.5 的 `.qyp`（说明、配乐起点、封面、新比例）。
+- 无 Mac / 无签名前，用 Safari 打开网页播放器做同样验收。
+- 仓库不含证书、Team ID、已签名 IPA。
+
+### 10.7 公共
 
 - `pnpm test`、`pnpm typecheck`、`pnpm lint` 通过。

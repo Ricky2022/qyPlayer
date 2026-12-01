@@ -40,7 +40,13 @@
         "ext": ["qyp"],
         "name": "qyPlayer.Film",
         "description": "qyPlayer memory film",
-        "mimeType": "application/x-qyp"
+        "mimeType": "application/x-qyp",
+        "role": "Viewer",
+        "rank": "Owner",
+        "exportedType": {
+          "identifier": "io.github.ricky2022.qyplayer.qyp",
+          "conformsTo": ["public.data", "public.archive"]
+        }
       }
     ],
     "windows": {
@@ -58,6 +64,9 @@
     },
     "android": {
       "minSdkVersion": 29
+    },
+    "iOS": {
+      "minimumSystemVersion": "15.0"
     }
   }
 }
