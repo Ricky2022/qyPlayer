@@ -589,11 +589,12 @@ Points to note in the example:
 - Because `bgm` is present, the original sound of `m004` does not play.
 - Cells on multi-photo pages are separated by gaps, which show the canvas background color.
 
-### 7.8 Changes in formats 0.2, 0.3 and 0.4
+### 7.8 Changes in formats 0.2, 0.3, 0.4 and 0.5
 
 - 0.2: every asset must have `mimeType` and `source` (where it came from before transcoding); an optional `cover.jpg` cover is added. 0.1 packages still open.
 - 0.3: only optional fields are added, and the behavior without them is identical to 0.2.
-- 0.4: only optional fields are added, and the behavior without them is identical to 0.3. Packages of 0.1 to 0.4 open; for a newer `formatVersion` the player says it is not supported.
+- 0.4: only optional fields are added, and the behavior without them is identical to 0.3.
+- 0.5: only optional fields are added (plus reserved aspect-ratio values), and the behavior without them is identical to 0.4. Packages of 0.1 to 0.5 open; for a newer `formatVersion` the player says it is not supported.
 
 Added in 0.3:
 
@@ -613,6 +614,14 @@ Added in 0.4 (mixing of sound; the rules are in [section 9](#9-audio-rules) and 
 | Top level | `videoVolume` | Volume of original video sound for the whole film, 0 to 1. Default: 0 when `bgm` is present, 1 when it is absent |
 | `bgm` | `duck` | Gain factor of the music on video pages with sound, 0 to 1. Default 1 (no ducking) |
 | `pages[].items[]` | `muted` | When true, this video is silent. Default false |
+
+Added in 0.5 (per-page captions; see [`dev-0.6.2.md`](./dev-0.6.2.md) and [`editor-roadmap.md`](./editor-roadmap.md) P1-1, in Chinese):
+
+| Where | Field | Description |
+| --- | --- | --- |
+| `pages[]` | `caption` | Page caption: `assetId` (transparent PNG), `fadeIn` / `fadeOut` (seconds), `text` (for re-editing, up to 40 characters) |
+| `bgm` | `start` | Reserved: music start offset in seconds, default 0; unused by this release's player |
+| `canvas.aspectRatio` | `"1:1"`, `"4:3"` | Reserved: later canvas ratios; unused by this release's creator |
 
 The structure of the fields is in [`spec/manifest.schema.json`](../spec/manifest.schema.json); the full description of the 0.3 fields and the drawing order are in [`dev-0.4.0.md`](./dev-0.4.0.md) (in Chinese). A player treats unknown `look` and `backdrop` values as absent.
 

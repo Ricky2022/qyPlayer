@@ -28,6 +28,12 @@ const versionsIn = function versionsIn(text: string): string[] {
     return [...text.matchAll(ASSET_PATTERN)].map((m) => m[1] as string);
 };
 
+/** README「当前版本」链接上的版本；发版前下载表可暂时落后于应用 VERSION（见 docs/dev-0.6.2.md） */
+const publishedDownloadVersion = function publishedDownloadVersion(): string {
+    const match = /releases\/tag\/v(\d+\.\d+\.\d+)/.exec(read("README.md"));
+    return match?.[1] ?? VERSION;
+};
+
 describe("版本号", () => {
     it("网页、两个桌面程序、两个 Tauri 配置的版本号一致", () => {
         for (const file of VERSIONED_FILES) {
@@ -44,32 +50,34 @@ describe("版本号", () => {
 
 describe("README 的下载表格", () => {
     for (const file of ["README.md", "README.en.md"]) {
-        it(`${file}：五个下载链接带当前版本，且没有“最新版”链接`, () => {
+        it(`${file}：五个下载链接带已发布版本，且没有“最新版”链接`, () => {
+            const published = publishedDownloadVersion();
             const text = read(file);
-            for (const name of assetNames(VERSION)) {
-                expect(text, name).toContain(`https://github.com/Ricky2022/qyPlayer/releases/download/v${VERSION}/${name}`);
+            for (const name of assetNames(published)) {
+                expect(text, name).toContain(`https://github.com/Ricky2022/qyPlayer/releases/download/v${published}/${name}`);
             }
-            expect(text).toContain(`https://github.com/Ricky2022/qyPlayer/releases/tag/v${VERSION}`);
+            expect(text).toContain(`https://github.com/Ricky2022/qyPlayer/releases/tag/v${published}`);
             expect(text).not.toContain("releases/latest/download/");
         });
 
-        it(`${file}：出现的文件名版本都是当前版本`, () => {
-            expect(new Set(versionsIn(read(file)))).toEqual(new Set([VERSION]));
+        it(`${file}：出现的文件名版本都是已发布版本`, () => {
+            expect(new Set(versionsIn(read(file)))).toEqual(new Set([publishedDownloadVersion()]));
         });
     }
 });
 
 describe("发布说明", () => {
     const notes = read(".github/release-notes.md");
+    const published = publishedDownloadVersion();
 
-    it("文件表格含五个带当前版本的文件名", () => {
-        for (const name of assetNames(VERSION)) {
+    it("文件表格含五个带已发布版本的文件名", () => {
+        for (const name of assetNames(published)) {
             expect(notes, name).toContain(`\`${name}\``);
         }
     });
 
-    it("没有其他版本的文件名", () => {
-        expect(new Set(versionsIn(notes))).toEqual(new Set([VERSION]));
+    it("下载文件名版本与 README 已发布版本一致", () => {
+        expect(new Set(versionsIn(notes))).toEqual(new Set([published]));
     });
 });
 

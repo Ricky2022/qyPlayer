@@ -167,10 +167,11 @@ export const renderFrame = function renderFrame(
     ctx.fillStyle = manifest.canvas.background;
     ctx.fillRect(0, 0, width, height);
 
-    // 标题图片在滤镜之后画，不被滤镜染色
-    const titles = state.layers.filter((layer) => layer.role === "title");
+    // 说明与片头标题在滤镜之后画，不被滤镜染色；先 caption 再 title（标题盖在说明之上）
+    const isOverlay = (role: string | undefined): boolean => role === "caption" || role === "title";
+    const overlays = state.layers.filter((layer) => isOverlay(layer.role));
     for (const layer of state.layers) {
-        if (layer.role === "title" || layer.opacity <= 0) {
+        if (isOverlay(layer.role) || layer.opacity <= 0) {
             continue;
         }
         const asset = resolve(layer.assetId, layer);
@@ -195,7 +196,7 @@ export const renderFrame = function renderFrame(
         applyLook(ctx, look, width, height);
     }
 
-    for (const layer of titles) {
+    for (const layer of overlays) {
         const asset = layer.opacity > 0 ? resolve(layer.assetId, layer) : undefined;
         if (!asset || isPlaceholder(asset)) {
             continue;

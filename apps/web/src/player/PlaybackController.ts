@@ -135,6 +135,12 @@ export class PlaybackController {
                 }
             });
         }
+        // 每页说明属于该页；播放器也会显示（与 title 不同）
+        this.manifest.pages.forEach((page, index) => {
+            if (page.caption) {
+                this.pageAssets[index]!.push(page.caption.assetId);
+            }
+        });
 
         this.canvas = document.createElement("canvas");
         this.canvas.width = this.manifest.canvas.width;

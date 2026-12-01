@@ -1,5 +1,6 @@
 // 页面条和“本页”面板发出的操作：一个操作对应编辑状态上的一步（docs/dev-0.4.1.md 7）。
 import type {Crop, KenBurns, PagePlan} from "@qyplayer/core";
+import {clampCaptionText} from "../caption";
 import {
     MAX_PAGE_SECONDS,
     MIN_PAGE_SECONDS,
@@ -90,6 +91,13 @@ export type PageAction =
         kind: "mute";
         index: number;
         muted: boolean;
+    }
+  /** 本页说明文字；空字符串表示清除。at 用于合并连续输入 */
+    | {
+        kind: "caption";
+        index: number;
+        text: string;
+        at: number;
     };
 
 export interface ActionResult {
@@ -177,6 +185,16 @@ export const applyPageAction = function applyPageAction(state: EditorState, acti
             };
         case "mute":
             return {state: editPages(state, (pages) => updateItem(pages, action.index, 0, {muted: action.muted ? true : undefined}))};
+        case "caption": {
+            const text = clampCaptionText(action.text);
+            return {
+                state: editPages(
+                    state,
+                    (pages) => updatePage(pages, action.index, {caption: text === "" ? undefined : text}),
+                    {key: `caption:${action.index}`, at: action.at},
+                ),
+            };
+        }
         case "merge": {
             const next = editPages(state, (pages, ctx) => mergeWithNext(pages, ctx, action.index));
             return next === state ? {state} : {state: next, select: action.index};

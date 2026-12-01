@@ -575,10 +575,10 @@ describe("generateManifest errors", () => {
 });
 
 describe("素材信息和格式版本", () => {
-    it("写 formatVersion 0.4，素材和配乐都带 mimeType 和 source，且通过校验", () => {
+    it("写 formatVersion 0.5，素材和配乐都带 mimeType 和 source，且通过校验", () => {
         const converted: MediaInput = {...photo("m001", 2560, 1707, at(0)), mimeType: JPEG, source: {mimeType: "image/heic", transcoded: true}};
         const m = gen({media: [converted, video("m002", 5, at(1))], music: music(30)});
-        expect(m.formatVersion).toBe("0.4");
+        expect(m.formatVersion).toBe("0.5");
         expect(m.assets[0]).toMatchObject({mimeType: JPEG, source: {mimeType: "image/heic", transcoded: true}});
         expect(m.assets[1]).toMatchObject({mimeType: MP4, source: {mimeType: MP4, transcoded: false}});
         expect(m.assets[2]).toMatchObject({type: "audio", mimeType: M4A, source: {mimeType: M4A, transcoded: false}});
@@ -742,6 +742,25 @@ describe("指定转场（generator.transition）", () => {
         expect(m).not.toHaveProperty("titleCard");
         expect(m).not.toHaveProperty("subtitle");
         expect(() => gen({media: landscapePhotos(2), titleCard: {...card, id: "m000"}})).toThrowError(expect.objectContaining({code: "duplicate-media-id"}));
+    });
+
+    it("每页说明：有文字的页写入 caption 与素材，空页不写；淡入淡出各 0.5 秒", () => {
+        const media = landscapePhotos(2);
+        const captions = new Map([
+            [0, {id: "c001", src: "media/c001.png", mimeType: "image/png", width: 1920, height: 1080, text: "  第一页  "}],
+        ]);
+        const m = gen({
+            media,
+            pages: [
+                {items: [{assetId: media[0]!.id}], caption: "第一页"},
+                {items: [{assetId: media[1]!.id}]},
+            ],
+            captions,
+        });
+        expect(m.pages[0]!.caption).toEqual({assetId: "c001", fadeIn: 0.5, fadeOut: 0.5, text: "第一页"});
+        expect(m.pages[1]!.caption).toBeUndefined();
+        expect(m.assets.find((a) => a.id === "c001")).toMatchObject({type: "image", src: "media/c001.png"});
+        expectValid(m);
     });
 
     it("不认识的转场报 unknown-transition", () => {

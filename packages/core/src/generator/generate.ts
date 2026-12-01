@@ -1,8 +1,8 @@
 import {framedItem} from "../framing";
 import {CANVAS_SIZE, cellAspect, coverCropLoss, layoutFrames} from "../layout";
-import {CURRENT_FORMAT_VERSION, KNOWN_LOOKS, type Look, type Asset, type AssetSource, type AspectRatio, type Bgm, type Direction, type Enter, type Fit, type Item, type Manifest, type Motion, type Page, type TitleCard, type TransitionIn} from "../manifest";
+import {CURRENT_FORMAT_VERSION, KNOWN_LOOKS, type Look, type Asset, type AssetSource, type AspectRatio, type Bgm, type Direction, type Enter, type Fit, type Item, type Manifest, type Motion, type Page, type PageCaption, type TitleCard, type TransitionIn} from "../manifest";
 import {createRng, type Rng} from "./rng";
-import {planProblems, type EnterChoice, type ItemPlan, type KenBurns, type PagePlan} from "./plan";
+import {MAX_CAPTION_LENGTH, planProblems, type EnterChoice, type ItemPlan, type KenBurns, type PagePlan} from "./plan";
 import {findTemplate, type Template} from "./templates";
 
 /** 生成器的取值常量。数值对应 PRD 第 14.1 节的暂定值，编号见注释。 */
@@ -33,6 +33,8 @@ export const GENERATOR_LIMITS = {
     titleStartSeconds: 0.3,
     titleEndSeconds: 3,
     titleFadeSeconds: 0.5,
+    /** 0.6.2 每页说明文字：淡入淡出时长（秒） */
+    captionFadeSeconds: 0.5,
 } as const;
 
 export interface MediaInput {
@@ -64,6 +66,16 @@ export interface TitleCardInput {
     mimeType: string;
     width: number;
     height: number;
+}
+
+/** 每页说明文字图片：与画布同尺寸的透明 PNG；text 写进清单供重新打开编辑 */
+export interface CaptionInput {
+    id: string;
+    src: string;
+    mimeType: string;
+    width: number;
+    height: number;
+    text: string;
 }
 
 export interface MusicInput {
@@ -99,6 +111,11 @@ export interface GenerateOptions {
     look?: Look;
     /** 片头标题图片；缺省则影片没有片头标题。显示时间由生成器按第一页的长度决定 */
     titleCard?: TitleCardInput;
+    /**
+     * 每页说明文字图片，键是页下标（与 pages / 自动编排结果对齐）。
+     * 有文字的页才提供；生成器写入 pages[].caption 并把图片加入素材表。
+     */
+    captions?: ReadonlyMap<number, CaptionInput>;
     /** 副标题文字，写进清单 subtitle，仅用于还原编辑设置 */
     subtitle?: string;
     /** 没给标题时，默认标题里“日期 + 词”的那个词，让界面按语言传入；缺省为“回忆” */
@@ -355,8 +372,23 @@ const validateInput = function validateInput(options: GenerateOptions): Template
         if (ids.has(card.id) || card.id === options.music?.id) {
             throw new GenerateError("duplicate-media-id", `title card id ${card.id} collides with another asset id`);
         }
+        ids.add(card.id);
         if (!(card.width > 0) || !(card.height > 0)) {
             throw new GenerateError("invalid-media", "title card width and height must be positive");
+        }
+    }
+    if (options.captions) {
+        for (const caption of options.captions.values()) {
+            if (ids.has(caption.id) || caption.id === options.music?.id) {
+                throw new GenerateError("duplicate-media-id", `caption asset id ${caption.id} collides with another asset`);
+            }
+            ids.add(caption.id);
+            if (!(caption.width > 0) || !(caption.height > 0)) {
+                throw new GenerateError("invalid-media", `caption ${caption.id}: width and height must be positive`);
+            }
+            if (Array.from(caption.text.trim()).length === 0) {
+                throw new GenerateError("invalid-plan", `caption ${caption.id} has empty text`);
+            }
         }
     }
     if (options.music && ids.has(options.music.id)) {
@@ -463,6 +495,11 @@ const titleCardTiming = function titleCardTiming(assetId: string, firstPageSecon
     const fade = round3(Math.min(GENERATOR_LIMITS.titleFadeSeconds, duration / 2));
     return {assetId, start, duration, fadeIn: fade, fadeOut: fade};
 };
+const captionOf = function captionOf(input: CaptionInput, pageSeconds: number): PageCaption {
+    const text = Array.from(input.text.trim()).slice(0, MAX_CAPTION_LENGTH).join("");
+    const fade = round3(Math.min(GENERATOR_LIMITS.captionFadeSeconds, pageSeconds / 2));
+    return {assetId: input.id, fadeIn: fade, fadeOut: fade, text};
+};
 const enterOf = function enterOf(choice: EnterChoice | undefined, delay: number): Enter {
     const type = choice?.type ?? "fade";
     const duration = GENERATOR_LIMITS.enterSeconds;
@@ -557,12 +594,14 @@ export const generateManifest = function generateManifest(options: GenerateOptio
             return item;
         });
 
+        const captionInput = options.captions?.get(index);
         pages.push({
             id: `p${String(index + 1).padStart(3, "0")}`,
             start: startMs / 1000,
             duration,
             transitionIn: transition,
             items,
+            ...captionInput && {caption: captionOf(captionInput, duration)},
         });
         startMs += durationsMs[index]!;
     });
@@ -614,6 +653,22 @@ export const generateManifest = function generateManifest(options: GenerateOptio
     if (options.titleCard) {
         const card = options.titleCard;
         assets.push({id: card.id, type: "image", src: card.src, mimeType: card.mimeType, source: {mimeType: card.mimeType, transcoded: false}, width: card.width, height: card.height});
+    }
+    if (options.captions) {
+        for (const caption of options.captions.values()) {
+            if (assets.some((a) => a.id === caption.id)) {
+                throw new GenerateError("duplicate-media-id", `caption asset id ${caption.id} collides with another asset`);
+            }
+            assets.push({
+                id: caption.id,
+                type: "image",
+                src: caption.src,
+                mimeType: caption.mimeType,
+                source: {mimeType: caption.mimeType, transcoded: false},
+                width: caption.width,
+                height: caption.height,
+            });
+        }
     }
 
     const defaultTitle = defaultFilmTitle(ordered.map((item) => item.capturedAt), options.defaultTitleWord);

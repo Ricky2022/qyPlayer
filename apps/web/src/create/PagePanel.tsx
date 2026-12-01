@@ -1,5 +1,5 @@
 import {createUseStyles} from "react-jss";
-import {defaultLayout, type AspectRatio} from "@qyplayer/core";
+import {MAX_CAPTION_LENGTH, defaultLayout, type AspectRatio} from "@qyplayer/core";
 import {useI18n, type MessageKey} from "../i18n";
 import {theme} from "../ui/theme";
 import type {PageAction} from "./editor/pageActions";
@@ -28,6 +28,19 @@ const useStyles = createUseStyles({
     slider: {width: "100%", minHeight: 28},
     value: {fontSize: 13, color: theme.muted, fontVariantNumeric: "tabular-nums"},
     hint: {margin: "4px 0 0", fontSize: 12, color: theme.muted},
+    textInput: {
+        width: "100%",
+        minHeight: 36,
+        padding: "6px 8px",
+        borderRadius: 6,
+        border: `1px solid ${theme.border}`,
+        background: theme.surface,
+        color: theme.text,
+        font: "inherit",
+        boxSizing: "border-box",
+        "&:focus-visible": {outline: `2px solid ${theme.accent}`},
+    },
+    captionMeta: {display: "flex", justifyContent: "flex-end", marginTop: 4, fontSize: 12, color: theme.muted, fontVariantNumeric: "tabular-nums"},
     item: {display: "flex", flexDirection: "column", gap: 6, padding: 8, marginBottom: 8, border: `1px solid ${theme.border}`, borderRadius: 8, background: theme.surface},
     itemHead: {display: "flex", alignItems: "center", gap: 8, minWidth: 0},
     thumb: {flex: "none", width: 44, height: 44, objectFit: "cover", borderRadius: 4, background: "#1b2230"},
@@ -180,6 +193,21 @@ export const PagePanel = function PagePanel({index, pages, actualDuration, aspec
         <div className={classes.panel}>
             <h2 className={classes.title}>{t("pageTitle", {page: index + 1, total: pages.length})}</h2>
             <p className={classes.kind}>{kind}</p>
+
+            <fieldset className={classes.section}>
+                <legend className={classes.legend}>{t("pageCaption")}</legend>
+                <input
+                    className={classes.textInput}
+                    type="text"
+                    value={page.caption ?? ""}
+                    maxLength={MAX_CAPTION_LENGTH}
+                    placeholder={t("pageCaptionPlaceholder")}
+                    aria-label={t("pageCaption")}
+                    onChange={(event) => act({kind: "caption", index, text: event.target.value, at: Date.now()})}
+                />
+                <div className={classes.captionMeta}>{t("pageCaptionCount", {count: Array.from(page.caption ?? "").length, max: MAX_CAPTION_LENGTH})}</div>
+                <p className={classes.hint}>{t("pageCaptionHint")}</p>
+            </fieldset>
 
             {/* eslint-disable-next-line @stylistic/max-len */}
             {videoInfo && videoInfo.duration > 0 && <ClipControls index={index} page={page} total={videoInfo.duration} actualDuration={actualDuration} onAction={act} />}

@@ -46,13 +46,17 @@ export interface PagePlan {
     };
     /** 秒；缺省自动。视频页指片段长度 */
     duration?: number;
+    /** 格式 0.5：本页说明文字（最多 40 字）；空或缺省表示没有 */
+    caption?: string;
 }
 
 export const MAX_PAGE_ITEMS = 4;
+/** 每页说明文字最多字数（按 Unicode 码点计，docs/dev-0.6.2.md） */
+export const MAX_CAPTION_LENGTH = 40;
 
 /**
  * 检查编排是否能用于这批素材，返回第一个问题的描述，没有问题返回 null。
- * 规则：每个素材恰好出现一次；每页 1 到 4 个；视频独占一页；取景放大倍数在范围内；时长大于 0；只有视频能静音。
+ * 规则：每个素材恰好出现一次；每页 1 到 4 个；视频独占一页；取景放大倍数在范围内；时长大于 0；只有视频能静音；说明不超过 40 字。
  */
 export const planProblems = function planProblems(pages: readonly PagePlan[], media: readonly {
     id: string;
@@ -70,6 +74,12 @@ export const planProblems = function planProblems(pages: readonly PagePlan[], me
         }
         if (page.duration !== undefined && !(page.duration > 0)) {
             return `${at} has a non-positive duration`;
+        }
+        if (page.caption !== undefined) {
+            const text = page.caption.trim();
+            if (text === "" || Array.from(text).length > MAX_CAPTION_LENGTH) {
+                return `${at}: caption must be 1 to ${MAX_CAPTION_LENGTH} characters`;
+            }
         }
         for (const item of page.items) {
             const type = types.get(item.assetId);

@@ -414,6 +414,35 @@ describe("stateAt: 片头标题层（格式 0.3）", () => {
     });
 });
 
+describe("stateAt: 每页说明层（格式 0.5）", () => {
+    const page = base.pages[0]!;
+    const captioned = variant((m) => {
+        m.assets.push({id: "c001", type: "image", src: "media/c001.png", width: 1920, height: 1080});
+        m.pages[0].caption = {assetId: "c001", fadeIn: 0.5, fadeOut: 0.5, text: "说明"};
+        // 关掉转场，避免淡入阶段再乘上转场透明度
+        m.pages[0].transitionIn = {type: "none", duration: 0};
+    });
+    const captionOf = (t: number) => stateAt(captioned, t).layers.find((l) => l.role === "caption");
+
+    it("页内出现在图层里，盖满画布；omitTitle 只去掉 title 不影响它", () => {
+        const mid = page.start + (page.duration / 2);
+        expect(captionOf(mid)).toMatchObject({role: "caption", assetId: "c001", rect: {x: 0, y: 0, w: 1, h: 1}, opacity: 1});
+        const layers = stateAt(captioned, mid).layers.filter((l) => l.role !== "title");
+        expect(layers.some((l) => l.role === "caption")).toBe(true);
+    });
+
+    it("页开始后淡入、页结束前淡出", () => {
+        expect(captionOf(page.start + 0.25)!.opacity).toBeCloseTo(0.5, 6);
+        expect(captionOf(page.start + (page.duration / 2))!.opacity).toBe(1);
+        expect(captionOf(page.start + page.duration - 0.25)!.opacity).toBeCloseTo(0.5, 6);
+        expect(captionOf(page.start)).toBeUndefined();
+    });
+
+    it("没有 caption 时不出现", () => {
+        expect(stateAt(base, page.start + 1).layers.some((l) => l.role === "caption")).toBe(false);
+    });
+});
+
 describe("bgm helpers", () => {
     it("fades in and out per fadeIn / fadeOut (A-03)", () => {
         expect(bgmGainAt(base, 0)).toBe(0);

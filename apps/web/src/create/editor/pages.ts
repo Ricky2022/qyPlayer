@@ -157,8 +157,8 @@ export const movePage = function movePage(pages: readonly EditorPage[], from: nu
     return next;
 };
 
-/** 修改一页的时长、转场、版式（值为 undefined 表示恢复自动） */
-export const updatePage = function updatePage(pages: readonly EditorPage[], index: number, patch: Partial<Pick<EditorPage, "duration" | "transition" | "layout">>): EditorPage[] | null {
+/** 修改一页的时长、转场、版式、说明文字（值为 undefined 表示恢复自动 / 清空说明） */
+export const updatePage = function updatePage(pages: readonly EditorPage[], index: number, patch: Partial<Pick<EditorPage, "duration" | "transition" | "layout" | "caption">>): EditorPage[] | null {
     if (!inRange(pages, index)) {
         return null;
     }
