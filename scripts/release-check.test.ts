@@ -108,6 +108,50 @@ describe("iOS 播放器工程（0.6.2）", () => {
     });
 });
 
+describe("Linux 打包（0.6.2）", () => {
+    for (const [label, confPath, pkgPath] of [
+        ["播放器", "apps/desktop-player/src-tauri/tauri.conf.json", "apps/desktop-player/package.json"],
+        ["制作器", "apps/desktop-maker/src-tauri/tauri.conf.json", "apps/desktop-maker/package.json"],
+    ] as const) {
+        it(`${label}：tauri.conf 含 appimage/deb 与 linux.deb.depends`, () => {
+            const conf = JSON.parse(read(confPath)) as {
+                version: string;
+                productName: string;
+                bundle: {
+                    targets: string[];
+                    linux?: {deb?: {depends?: string[]}};
+                };
+            };
+            expect(conf.version).toBe(VERSION);
+            expect(conf.bundle.targets).toEqual(expect.arrayContaining(["appimage", "deb"]));
+            expect(conf.bundle.linux?.deb?.depends).toEqual(
+                expect.arrayContaining(["libwebkit2gtk-4.1-0", "libgtk-3-0"]),
+            );
+            expect(conf.productName).toMatch(/^qy(Player|Maker)$/);
+        });
+
+        it(`${label}：package.json 有 bundle:linux`, () => {
+            const pkg = JSON.parse(read(pkgPath)) as {scripts: Record<string, string>};
+            expect(pkg.scripts["bundle:linux"]).toContain("--bundles appimage,deb");
+        });
+    }
+
+    it("release.yml 有 linux job、linux-apps 附件，且 publish 仍依赖 windows/android", () => {
+        const yml = read(".github/workflows/release.yml");
+        expect(yml).toContain("workflow_dispatch");
+        expect(yml).toMatch(/\n {2}linux:\n/);
+        expect(yml).toContain("name: linux-apps");
+        expect(yml).toContain("bundle:linux");
+        const ver = "${" + "APP_VERSION}";
+        expect(yml).toContain(`qyPlayer-${ver}-x86_64.AppImage`);
+        expect(yml).toContain(`qyMaker-${ver}-amd64.deb`);
+        expect(yml).toContain("needs: [windows, linux, android]");
+        expect(yml).toContain("name: windows-apps");
+        expect(yml).toContain("uses: ./.github/workflows/android.yml");
+        expect(yml).not.toContain("macos-latest");
+    });
+});
+
 describe("安装包协议页", () => {
     const licensePath = "apps/desktop-common/nsis/license.zh-CN.txt";
     const SEPARATOR = "──────── 以下为许可证英文原文 ────────\n\n";

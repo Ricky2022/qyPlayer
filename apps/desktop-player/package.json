@@ -6,6 +6,7 @@
   "scripts": {
     "tauri": "tauri",
     "bundle": "tauri build --bundles nsis -- --locked",
+    "bundle:linux": "tauri build --bundles appimage,deb -- --locked",
     "ios:init": "tauri ios init --ci",
     "ios:dev": "tauri ios dev",
     "ios:build": "tauri ios build"

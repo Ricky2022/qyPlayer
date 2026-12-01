@@ -1,6 +1,6 @@
 name: Release qyPlayer
 
-# 推送 v* 标签时：检查 → 构建 Windows 播放器、制作器与 Android APK → 全部成功后发布同一个 GitHub Release。
+# 推送 v* 标签时：检查 → 构建 Windows / Linux / Android → 全部成功后发布同一个 GitHub Release。
 # 任一平台构建失败就不发布。手动触发只构建并把文件作为 Actions 附件保存，不发布 Release，用来在打标签前验证。
 on:
   push:
@@ -119,6 +119,85 @@ jobs:
           name: cargo-lock
           path: Cargo.lock
 
+  linux:
+    needs: check
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install Linux packaging dependencies
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libxdo-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libwebkit2gtk-4.1-dev \
+            libgtk-3-dev \
+            libfuse2t64
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Read app version
+        run: |
+          version=$(python3 -c "import json; print(json.load(open('apps/desktop-player/src-tauri/tauri.conf.json'))['version'])")
+          echo "APP_VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Download built-in music
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download samples-v1 --dir apps/web/public/samples --pattern "*.mp3"
+
+      - run: pnpm --filter @qyplayer/web build:player
+
+      - run: pnpm --filter @qyplayer/desktop-player bundle:linux
+
+      - name: Collect player Linux packages
+        run: |
+          mkdir -p dist-release
+          appimage=$(find target/release/bundle/appimage -name 'qyPlayer_*.AppImage' | head -n 1)
+          deb=$(find target/release/bundle/deb -name 'qyPlayer_*.deb' | head -n 1)
+          test -n "$appimage" && test -n "$deb"
+          cp "$appimage" "dist-release/qyPlayer-${APP_VERSION}-x86_64.AppImage"
+          cp "$deb" "dist-release/qyPlayer-${APP_VERSION}-amd64.deb"
+
+      - run: pnpm --filter @qyplayer/web build:maker
+
+      - run: pnpm --filter @qyplayer/desktop-maker bundle:linux
+
+      - name: Collect maker Linux packages
+        run: |
+          appimage=$(find target/release/bundle/appimage -name 'qyMaker_*.AppImage' | head -n 1)
+          deb=$(find target/release/bundle/deb -name 'qyMaker_*.deb' | head -n 1)
+          test -n "$appimage" && test -n "$deb"
+          cp "$appimage" "dist-release/qyMaker-${APP_VERSION}-x86_64.AppImage"
+          cp "$deb" "dist-release/qyMaker-${APP_VERSION}-amd64.deb"
+          ls -lh dist-release
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-apps
+          path: dist-release/*
+
   # Android 播放器：同一个工作流也可以单独手动触发（出调试包）
   android:
     needs: check
@@ -127,9 +206,10 @@ jobs:
       mode: release
     secrets: inherit
 
-  # 发布：Windows 与 Android 都构建成功，并且这次运行是推标签，才创建一个 Release
+  # 发布：Windows / Linux / Android 都构建成功，并且这次运行是推标签，才创建一个 Release
+  # （本切片不打 tag；以后打 v* 时会把 Linux 产物一并挂上）
   publish:
-    needs: [windows, android]
+    needs: [windows, linux, android]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     steps:
@@ -138,6 +218,11 @@ jobs:
       - uses: actions/download-artifact@v7
         with:
           name: windows-apps
+          path: dist-release
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: linux-apps
           path: dist-release
 
       - uses: actions/download-artifact@v7

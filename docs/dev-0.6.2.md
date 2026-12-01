@@ -2,7 +2,7 @@
 
 0.6.2 是制作器的下一版（P1），包格式升到 **0.5**。格式改动（P1-1、P1-2、P1-5）合并成一次升级，同一个版本发布；排序与规则见 [`editor-roadmap.md`](./editor-roadmap.md)。
 
-**本分支 / 本 PR 已落地 P1-1～P1-5 与 iOS 播放器工程基线。** Linux 打包、GitHub Release / CI 工作流改动留给后续切片；**不**打 `v0.6.2` tag、**不**改 README 下载链接。
+**本分支 / 本 PR 已落地 P1-1～P1-5、iOS 播放器工程基线，以及 Linux AppImage/.deb 打包与 CI。** 打 `v0.6.2` tag / 正式 GitHub Release、README 下载链接改版、iOS 签名 CI 留给后续切片；**不**打 tag、**不**改 README 下载链接。
 
 ## 1. 本版范围总览
 
@@ -14,10 +14,12 @@
 | P1-4 导出边写盘 + 可选分辨率 | **做** | 先选路径边编码边写；1080p / 720p；不改包格式 |
 | P1-5 画面比例 1:1、4:3 | **做** | 画布 1080×1080、1440×1080；版式沿用 16:9；MP4 按画布 |
 | iOS 播放器 | **做** | Tauri 2 `gen/apple` 基线 + 配置；真机构建须在 Mac |
-| Linux 包（AppImage、.deb） | 后做 | 播放器与制作器，本地与 CI |
-| GitHub Actions | 后做 | 保留 Windows + Android；再加 Linux；iOS 用 macOS runner |
+| Linux 包（AppImage、.deb） | **做** | 播放器与制作器；本地 `bundle:linux` + CI |
+| GitHub Actions（Linux） | **做** | `release.yml` 增加 linux job；保留 Windows + Android；`workflow_dispatch` 可出附件 |
+| GitHub Release / tag | 后做 | 打 `v0.6.2`、挂产物、改 README 下载表 |
+| iOS 签名 CI | 后做 | macos runner + Apple Developer 材料 |
 
-版本号 0.6.2。应用内版本已 bump；**README 下载链接仍指向 v0.6.1**，本切片不打 `v0.6.2` tag、不开 GitHub Release。
+版本号 0.6.2。应用内版本已 bump；**README 下载链接仍指向 v0.6.1**，本切片不打 `v0.6.2` tag、不开正式 GitHub Release。
 
 ## 2. 包格式 0.5
 
@@ -207,7 +209,7 @@ pnpm --filter @qyplayer/desktop-player ios:build  # release
 
 - Linux 上的 `@tauri-apps/cli` **没有** `ios` 子命令；仓库提交的是可审阅基线 + 配置。
 - Android 仍用手工 `MainActivity` 收 intent；iOS 走官方 `fileAssociations` + `RunEvent::Opened`，前端事件名不变（`qyp-file-received`）。
-- **不**在本切片改 `release.yml` / 新增半残 workflow。日后完整 CI 切片可用 `macos-latest` 草稿步骤：
+- **本 PR 已改** `release.yml` 增加 Linux job，但**仍不加** macos iOS 签名 job。日后 Release 切片可用 `macos-latest` 草稿步骤：
 
 ```yaml
 # 草图 only —— 勿当已落地的 workflow
@@ -219,53 +221,113 @@ pnpm --filter @qyplayer/desktop-player ios:build  # release
 # 签名材料走 Secrets / APPLE_DEVELOPMENT_TEAM；产物上传留给 Release 切片
 ```
 
-## 9. 后续切片（不在本 PR）
+## 9. Linux 打包（AppImage + .deb）
 
-### 9.1 Linux 与 CI
+播放器与制作器共用 Tauri 2：`bundle.targets` 含 `appimage`、`deb`（Windows 仍用脚本 `--bundles nsis`）。产物命名与 CI 收集名：
 
-播放器与制作器的 AppImage、.deb，本地与 CI 都构建。GitHub Actions：继续保留 Windows + Android 产物；再加 Linux job；iOS 用 macOS runner（见 §8.3）。
+| 产物 | 文件名 |
+| --- | --- |
+| 播放器 AppImage | `qyPlayer-0.6.2-x86_64.AppImage` |
+| 播放器 deb | `qyPlayer-0.6.2-amd64.deb` |
+| 制作器 AppImage | `qyMaker-0.6.2-x86_64.AppImage` |
+| 制作器 deb | `qyMaker-0.6.2-amd64.deb` |
 
-## 10. 验收
+应用名 / 图标 / `.desktop` 由 Tauri 按 `productName`、`identifier`、`icons/`、`shortDescription` / `longDescription`、`fileAssociations`（播放器 `.qyp`）生成；`bundle.linux.deb.depends` 声明运行时 `libwebkit2gtk-4.1-0`、`libgtk-3-0`。
 
-### 10.1 P1-1
+### 9.1 本机系统依赖（Ubuntu 24.04 / Debian 同类）
+
+```bash
+sudo apt-get update
+sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+  build-essential curl wget file \
+  libxdo-dev libssl-dev \
+  libayatana-appindicator3-dev librsvg2-dev patchelf \
+  libwebkit2gtk-4.1-dev libgtk-3-dev \
+  libfuse2t64
+```
+
+另需：Node 22、pnpm 10、Rust stable（与仓库 `Cargo.lock` 兼容；过旧的 rustc 可能编不过）。AppImage 构建会拉取 linuxdeploy；运行/校验 AppImage 需要 FUSE（`libfuse2` / `fuse3`）。
+
+### 9.2 本地构建命令
+
+```bash
+pnpm install --frozen-lockfile
+
+# 播放器（不带内置配乐）
+pnpm --filter @qyplayer/web build:player
+pnpm --filter @qyplayer/desktop-player bundle:linux
+# → target/release/bundle/appimage/qyPlayer_*.AppImage
+# → target/release/bundle/deb/qyPlayer_*.deb
+
+# 制作器（需要 samples 配乐；可从 samples-v1 Release 下载 mp3 到 apps/web/public/samples）
+pnpm --filter @qyplayer/web build:maker
+pnpm --filter @qyplayer/desktop-maker bundle:linux
+# → target/release/bundle/appimage/qyMaker_*.AppImage
+# → target/release/bundle/deb/qyMaker_*.deb
+```
+
+`bundle:linux` = `tauri build --bundles appimage,deb -- --locked`。Tauri 原始文件名形如 `qyPlayer_0.6.2_amd64.AppImage` / `qyPlayer_0.6.2_amd64.deb`；CI 会改名为上表带连字符的发布名。先后构建播放器与制作器时，`bundle/appimage/` 会被后一次覆盖，请先拷走再编下一个。不要把构建产物提交进 git。
+
+### 9.3 CI（`.github/workflows/release.yml`）
+
+- 已有 `workflow_dispatch`：可不打 tag，手动跑出 Windows / Linux / Android 附件。
+- 新增 **`linux`** job（`ubuntu-24.04`）：装上节系统包 → 构建播放器与制作器 → 上传 artifact **`linux-apps`**（上表四个文件名）。
+- **`windows`**、**`android`** 行为保持；`publish` 在推 `v*` tag 时额外下载 `linux-apps` 一并挂 Release（本切片仍不打 tag）。
+- **不**在本切片加 macos iOS 签名 job。
+
+## 10. 后续切片（Release / tag）
+
+- 打 `v0.6.2`、走正式 GitHub Release（含 Linux 产物写入 release-notes / README 下载表）。
+- iOS 签名与 macos-runner CI（见 §8.3 / §8.4）。
+- 合并 `main`（本 PR 在发布前不合并）。
+
+## 11. 验收
+
+### 11.1 P1-1
 
 - 某页填写说明后，预览、保存的包在播放器里、导出的 MP4 里，文字位置和淡入淡出一致。
 - 留空的页包内没有 caption 图片。
 - 重新打开后文字仍可编辑。
 - 新播放器能打开 0.1～0.4 的旧包；用只支持到 0.4 的播放器打开 0.5 包时提示版本不支持。
 
-### 10.2 P1-2
+### 11.2 P1-2
 
 - 起点设为 20 秒时，编辑器预览、播放器、导出的 MP4 第一声都是曲子的第 20 秒。
 - 旧包没有 `bgm.start` 时行为与从前相同（从 0 起）。
 - 设置面板有滑块与试听按钮；中英文文案齐全。
 
-### 10.3 P1-3
+### 11.3 P1-3
 
 - 把第 3 页设为封面，保存后播放器首页 / 系统文件预览显示第 3 页中点画面。
 - 重新打开后仍是第 3 页；删掉该页后回到默认（第 1 页）。
 - 中英文文案齐全。
 
-### 10.4 P1-4
+### 11.4 P1-4
 
 - 支持边写盘时，导出 15 分钟影片页面内存不随进度持续上涨；中途取消不留下半截正式文件。
 - 720p 输出为 1280×720 或 720×1280。
 - 不支持边写盘时退回内存导出，并保留长片确认。
 
-### 10.5 P1-5
+### 11.5 P1-5
 
 - 四种比例下各版式格子不重叠、不出画布。
 - 播放器横竖屏画面居中不变形。
 - 1080p 导出尺寸与画布一致（1:1 → 1080×1080，4:3 → 1440×1080）。
 - 中英文文案齐全。
 
-### 10.6 iOS
+### 11.6 iOS
 
 - Mac 上 `ios:init` / `ios:dev` 能启动播放器；能打开 0.5 的 `.qyp`（说明、配乐起点、封面、新比例）。
 - 横竖屏画布居中不变形（含 1:1 / 4:3）；iPhone 上控件躲开刘海 / Home 条。
 - 无 Mac / 无签名前，用 Safari 打开网页播放器做同样验收。
 - 仓库不含证书、Team ID、已签名 IPA；本环境未跑通 `tauri ios`。
 
-### 10.7 公共
+### 11.7 Linux
+
+- `tauri.conf.json` 含 `appimage` / `deb`；`bundle:linux` 脚本存在。
+- 本机或 CI 能产出 §9 表中的四个文件名（或文档写明本环境缺哪些系统依赖）。
+- `release.yml` 的 `linux` job 在 `workflow_dispatch` 下上传 `linux-apps`；Windows / Android 行为未回退。
+
+### 11.8 公共
 
 - `pnpm test`、`pnpm typecheck`、`pnpm lint` 通过。

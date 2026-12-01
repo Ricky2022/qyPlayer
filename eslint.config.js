@@ -25,6 +25,7 @@ export default defineConfig(
         "**/dist/",
         "**/dist-*/",
         "**/node_modules/",
+        "**/target/",
         "fixtures/downloads/",
         "fixtures/build/",
         "apps/web/public/samples/",

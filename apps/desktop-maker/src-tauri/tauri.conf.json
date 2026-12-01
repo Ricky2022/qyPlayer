@@ -24,12 +24,13 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
+    "targets": ["nsis", "appimage", "deb"],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico", "icons/icon.png"],
     "publisher": "Ricky2022",
     "homepage": "https://github.com/Ricky2022/qyPlayer",
     "copyright": "Copyright © 2026 Ricky2022",
     "licenseFile": "../../../LICENSE",
+    "category": "Video",
     "shortDescription": "青云制作器 qyMaker",
     "longDescription": "在本机把照片和视频生成 .qyp 回忆影片，文件不会上传。",
     "windows": {
@@ -43,6 +44,14 @@
         "sidebarImage": "nsis/sidebar.bmp",
         "headerImage": "nsis/header.bmp",
         "startMenuFolder": "qyMaker"
+      }
+    },
+    "linux": {
+      "appimage": {
+        "bundleMediaFramework": false
+      },
+      "deb": {
+        "depends": ["libwebkit2gtk-4.1-0", "libgtk-3-0"]
       }
     }
   }
