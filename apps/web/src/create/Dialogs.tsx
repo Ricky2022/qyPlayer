@@ -131,6 +131,46 @@ interface ProgressDialogProps {
     onCancel: () => void;
 }
 
+interface ExportOptionsDialogProps {
+    onChoose: (resolution: "1080p" | "720p") => void;
+    onCancel: () => void;
+}
+
+/** 导出前选分辨率（P1-4）：1080p 或 720p */
+export const ExportOptionsDialog = function ExportOptionsDialog({onChoose, onCancel}: ExportOptionsDialogProps) {
+    const {t} = useI18n();
+    const classes = useStyles();
+    const dialogRef = useRef<HTMLDivElement>(null);
+    const cancelRef = useRef<HTMLButtonElement>(null);
+    useDialogFocus(dialogRef, onCancel, cancelRef);
+    return (
+        <div className={classes.backdrop} onClick={onCancel}>
+            <div
+                ref={dialogRef}
+                className={classes.dialog}
+                role="dialog"
+                aria-modal="true"
+                aria-label={t("exportOptionsTitle")}
+                onClick={(event) => event.stopPropagation()}
+            >
+                <h2 className={classes.title}>{t("exportOptionsTitle")}</h2>
+                <p className={classes.body}>{t("exportOptionsBody")}</p>
+                <div className={classes.actions}>
+                    <button ref={cancelRef} className={classes.button} onClick={onCancel}>
+                        {t("cancel")}
+                    </button>
+                    <button className={classes.button} onClick={() => onChoose("720p")}>
+                        {t("exportResolution720")}
+                    </button>
+                    <button className={`${classes.button} ${classes.primary}`} onClick={() => onChoose("1080p")}>
+                        {t("exportResolution1080")}
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+};
+
 /** 进度框：带进度条和“取消”按钮；Esc 等同取消，点背景不取消 */
 export const ProgressDialog = function ProgressDialog({message, fraction, onCancel}: ProgressDialogProps) {
     const {t} = useI18n();

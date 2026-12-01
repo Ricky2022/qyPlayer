@@ -4,23 +4,40 @@ import {VIDEO_AUDIO_FADE_SECONDS, bgmDuckAt, bgmDuckKnots, bgmFadeGainAt, stateA
 export const EXPORT_FPS = 30;
 /** H.264 High Profile，Level 4.0 */
 export const EXPORT_VIDEO_CODEC = "avc1.640028";
+/** 1080p 视频码率（bit/s） */
 export const EXPORT_VIDEO_BITRATE = 8_000_000;
+/** 720p 视频码率（bit/s，roadmap P1-4） */
+export const EXPORT_VIDEO_BITRATE_720P = 4_000_000;
 /** 关键帧间隔（秒） */
 export const EXPORT_KEY_FRAME_INTERVAL = 2;
 export const EXPORT_AUDIO_BITRATE = 192_000;
 export const EXPORT_SAMPLE_RATE = 48_000;
 /** 混音按这个长度分段渲染，避免整部影片的音频同时放在内存里 */
 export const AUDIO_WINDOW_SECONDS = 10;
-/** 影片超过这个长度（秒）时，导出前要用户确认（文件较大、占内存多） */
+/** 影片超过这个长度（秒）时，内存导出前要用户确认（边写盘导出不提示） */
 export const LONG_EXPORT_SECONDS = 600;
 /** 做曲线分段采样的步长（秒） */
 const GAIN_STEP_SECONDS = 0.05;
 
-export const exportSize = function exportSize(aspectRatio: Manifest["canvas"]["aspectRatio"]): {
+/** 导出分辨率：1080p 为默认；720p 长边 1280、码率 4 Mbps */
+export type ExportResolution = "1080p" | "720p";
+
+export const exportVideoBitrate = function exportVideoBitrate(resolution: ExportResolution = "1080p"): number {
+    return resolution === "720p" ? EXPORT_VIDEO_BITRATE_720P : EXPORT_VIDEO_BITRATE;
+};
+
+export const exportSize = function exportSize(
+    aspectRatio: Manifest["canvas"]["aspectRatio"],
+    resolution: ExportResolution = "1080p",
+): {
     width: number;
     height: number;
 } {
-    return aspectRatio === "9:16" ? {width: 1080, height: 1920} : {width: 1920, height: 1080};
+    const portrait = aspectRatio === "9:16";
+    if (resolution === "720p") {
+        return portrait ? {width: 720, height: 1280} : {width: 1280, height: 720};
+    }
+    return portrait ? {width: 1080, height: 1920} : {width: 1920, height: 1080};
 };
 
 /** 总帧数：时长乘帧率向上取整（容忍浮点误差），至少一帧 */
