@@ -1,7 +1,7 @@
 // 清单类型，与 spec/manifest.schema.json 和 PRD 7.5 一一对应。
 // type / direction 字段声明为 string：按 PRD 7.6 播放器必须容忍未知取值并降级处理。
 
-export type AspectRatio = "16:9" | "9:16";
+export type AspectRatio = "16:9" | "9:16" | "1:1" | "4:3";
 export type Direction = "left" | "right" | "up" | "down";
 export type Fit = "cover" | "contain";
 export type AssetType = "image" | "video" | "audio";

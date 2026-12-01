@@ -1,5 +1,5 @@
 // 导出 MP4 的规格和纯计算（docs/dev-0.3.0.md 第 10 节）：输出参数、帧序号、每个视频素材要取的时间点、音量曲线。
-import {VIDEO_AUDIO_FADE_SECONDS, bgmDuckAt, bgmDuckKnots, bgmFadeGainAt, stateAt, videoAudioGain, type FrameState, type Layer, type Manifest} from "@qyplayer/core";
+import {CANVAS_SIZE, VIDEO_AUDIO_FADE_SECONDS, bgmDuckAt, bgmDuckKnots, bgmFadeGainAt, stateAt, videoAudioGain, type FrameState, type Layer, type Manifest} from "@qyplayer/core";
 
 export const EXPORT_FPS = 30;
 /** H.264 High Profile，Level 4.0 */
@@ -33,11 +33,15 @@ export const exportSize = function exportSize(
     width: number;
     height: number;
 } {
-    const portrait = aspectRatio === "9:16";
+    const canvas = CANVAS_SIZE[aspectRatio];
     if (resolution === "720p") {
-        return portrait ? {width: 720, height: 1280} : {width: 1280, height: 720};
+        // 相对画布统一缩到 2/3：16:9→1280×720，9:16→720×1280，1:1→720×720，4:3→960×720
+        return {
+            width: Math.round((canvas.width * 2) / 3),
+            height: Math.round((canvas.height * 2) / 3),
+        };
     }
-    return portrait ? {width: 1080, height: 1920} : {width: 1920, height: 1080};
+    return {width: canvas.width, height: canvas.height};
 };
 
 /** 总帧数：时长乘帧率向上取整（容忍浮点误差），至少一帧 */

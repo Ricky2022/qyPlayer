@@ -61,7 +61,7 @@ const checkSemantics = function checkSemantics(m: Manifest, errors: ValidationIs
         }
     };
 
-    // 画布比例与尺寸一致（含格式 0.5 预留的 1:1、4:3）
+    // 画布比例与尺寸一致（含格式 0.5 的 1:1、4:3）
     const ratioOf = (aspect: string): number | undefined => {
         switch (aspect) {
             case "16:9":

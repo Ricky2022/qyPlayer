@@ -7,6 +7,8 @@ export const CANVAS_SIZE: Record<AspectRatio, {
 }> = {
     "16:9": {width: 1920, height: 1080},
     "9:16": {width: 1080, height: 1920},
+    "1:1": {width: 1080, height: 1080},
+    "4:3": {width: 1440, height: 1080},
 };
 
 /** 多图版式的格子间距，占画布短边的比例（0.4.0 起为卡片式：PRD T-15 原为 1%） */
@@ -24,9 +26,12 @@ export const LAYOUTS: Record<1 | 2 | 3 | 4, readonly string[]> = {
     4: ["grid", "big-left", "big-top"],
 };
 
-/** 自动编排用的版式：2 张横屏左右、竖屏上下；3 张横屏左大、竖屏上大；4 张田字 */
+/**
+ * 自动编排用的版式：2 张横屏左右、竖屏上下；3 张横屏左大、竖屏上大；4 张田字。
+ * 1:1 / 4:3 沿用 16:9 的排法（roadmap P1-5）。
+ */
 export const defaultLayout = function defaultLayout(count: 1 | 2 | 3 | 4, aspectRatio: AspectRatio): string {
-    const landscape = aspectRatio === "16:9";
+    const landscape = aspectRatio !== "9:16";
     switch (count) {
         case 1:
             return "full";

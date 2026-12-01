@@ -121,7 +121,13 @@ interface SettingsPanelProps {
 export const SettingsPanel = function SettingsPanel({doc, resolvedAspect, disabled, hasVideoSound, customMusic, placeholderTitle, transcode, onTranscode, onTitle, onSubtitle, onShowTitle, onAspect, onTemplate, onTransition, onLook, onLength, onMusic, onMusicVolume, onMusicStart, onVideoVolume, onDuckMusic, onPickMusic, onReroll}: SettingsPanelProps) {
     const classes = useStyles();
     const {lang, t} = useI18n();
-    const ratioName = resolvedAspect === "16:9" ? t("makerLandscape") : t("makerPortrait");
+    const ratioName = resolvedAspect === "16:9"
+        ? t("makerLandscape")
+        : resolvedAspect === "9:16"
+            ? t("makerPortrait")
+            : resolvedAspect === "1:1"
+                ? t("makerSquare")
+                : t("makerFourThree");
     const aspects: {
         value: AspectChoice;
         label: string;
@@ -129,6 +135,8 @@ export const SettingsPanel = function SettingsPanel({doc, resolvedAspect, disabl
         {value: "auto", label: t("makerAspectAuto", {ratio: ratioName})},
         {value: "16:9", label: t("makerLandscape")},
         {value: "9:16", label: t("makerPortrait")},
+        {value: "1:1", label: t("makerSquare")},
+        {value: "4:3", label: t("makerFourThree")},
     ];
     const transitions: {
         value: TransitionSetting;

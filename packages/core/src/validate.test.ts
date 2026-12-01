@@ -140,12 +140,16 @@ describe("validateManifest: format 0.5", () => {
         }))).toEqual(["caption-fade-too-long"]);
     });
 
-    it("allows bgm.start and future aspect ratios in the schema", () => {
+    it("allows bgm.start and P1-5 aspect ratios in the schema", () => {
         expect(codes(mutated05((m) => m.bgm.start = 12))).toEqual([]);
-        // 1:1 为 P1-5 预留；校验按正方形尺寸放行，制作器本切片尚未接画布
         expect(codes(mutated05((m) => {
             m.canvas.aspectRatio = "1:1";
             m.canvas.width = 1080;
+            m.canvas.height = 1080;
+        }))).toEqual([]);
+        expect(codes(mutated05((m) => {
+            m.canvas.aspectRatio = "4:3";
+            m.canvas.width = 1440;
             m.canvas.height = 1080;
         }))).toEqual([]);
     });

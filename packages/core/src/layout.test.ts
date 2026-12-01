@@ -7,7 +7,7 @@ describe("layoutFrames", () => {
         expect(layoutFrames(1, "9:16")).toEqual([{x: 0, y: 0, w: 1, h: 1}]);
     });
 
-    it.each(["16:9", "9:16"] as const)("%s: every layout stays inside the canvas and cells do not overlap", (ratio) => {
+    it.each(["16:9", "9:16", "1:1", "4:3"] as const)("%s: every layout stays inside the canvas and cells do not overlap", (ratio) => {
         for (const count of [1, 2, 3, 4] as const) {
             const frames = layoutFrames(count, ratio);
             expect(frames).toHaveLength(count);
@@ -25,13 +25,22 @@ describe("layoutFrames", () => {
         }
     });
 
-    it("16:9 two photos sit side by side, 9:16 stacked", () => {
-        const [a, b] = layoutFrames(2, "16:9");
-        expect(a!.y).toBe(b!.y);
-        expect(b!.x).toBeGreaterThan(a!.x + a!.w);
+    it("16:9 / 1:1 / 4:3 two photos sit side by side, 9:16 stacked", () => {
+        for (const ratio of ["16:9", "1:1", "4:3"] as const) {
+            const [a, b] = layoutFrames(2, ratio);
+            expect(a!.y).toBe(b!.y);
+            expect(b!.x).toBeGreaterThan(a!.x + a!.w);
+        }
         const [c, d] = layoutFrames(2, "9:16");
         expect(c!.x).toBe(d!.x);
         expect(d!.y).toBeGreaterThan(c!.y + c!.h);
+    });
+
+    it("1:1 and 4:3 default layouts reuse the 16:9 arrangement", () => {
+        for (const count of [2, 3, 4] as const) {
+            expect(defaultLayout(count, "1:1")).toBe(defaultLayout(count, "16:9"));
+            expect(defaultLayout(count, "4:3")).toBe(defaultLayout(count, "16:9"));
+        }
     });
 
     it("16:9 three photos: one tall cell on the left, two stacked on the right", () => {
@@ -62,6 +71,8 @@ describe("layoutFrames", () => {
     it.each([
         ["16:9", 1920, 1080],
         ["9:16", 1080, 1920],
+        ["1:1", 1080, 1080],
+        ["4:3", 1440, 1080],
     ] as const)("%s: a group of 2 to 4 leaves a margin of 4%% of the short edge on all four sides", (ratio, width, height) => {
         for (const count of [2, 3, 4] as const) {
             const frames = layoutFrames(count, ratio);
@@ -79,13 +90,13 @@ describe("layoutFrames", () => {
 describe("版式表", () => {
     const COUNTS = [1, 2, 3, 4] as const;
 
-    it.each(["16:9", "9:16"] as const)("%s: 缺省版式等于 defaultLayout 指定的版式", (ratio) => {
+    it.each(["16:9", "9:16", "1:1", "4:3"] as const)("%s: 缺省版式等于 defaultLayout 指定的版式", (ratio) => {
         for (const count of COUNTS) {
             expect(layoutFrames(count, ratio)).toEqual(layoutFrames(count, ratio, defaultLayout(count, ratio)));
         }
     });
 
-    it.each(["16:9", "9:16"] as const)("%s: 每种版式的格子都在画布内、互不重叠、第 1 格最大", (ratio) => {
+    it.each(["16:9", "9:16", "1:1", "4:3"] as const)("%s: 每种版式的格子都在画布内、互不重叠、第 1 格最大", (ratio) => {
         for (const count of COUNTS) {
             for (const layout of LAYOUTS[count]) {
                 const frames = layoutFrames(count, ratio, layout);

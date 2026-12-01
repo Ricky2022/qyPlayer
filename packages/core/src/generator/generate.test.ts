@@ -499,7 +499,7 @@ describe("generated manifests are valid", () => {
     it("passes validation across templates, ratios, seeds and mixed material", () => {
         let runs = 0;
         for (const t of TEMPLATES) {
-            for (const ratio of ["16:9", "9:16"] as const) {
+            for (const ratio of ["16:9", "9:16", "1:1", "4:3"] as const) {
                 for (let seed = 1; seed <= 12; seed++) {
                     const rng = createRng(seed * 31);
                     const n = 1 + Math.floor(rng.next() * 30);
@@ -516,7 +516,7 @@ describe("generated manifests are valid", () => {
                 }
             }
         }
-        expect(runs).toBe(72);
+        expect(runs).toBe(144);
     });
 
     it("handles the maximum number of media", () => {
@@ -543,6 +543,8 @@ describe("generated manifests are valid", () => {
     it("canvas matches the chosen ratio", () => {
         expect(gen({media: landscapePhotos(2), aspectRatio: "9:16"}).canvas).toEqual({aspectRatio: "9:16", width: 1080, height: 1920, background: "#000000", backdrop: "blur"});
         expect(gen({media: landscapePhotos(2)}).canvas).toMatchObject({aspectRatio: "16:9", width: 1920, height: 1080});
+        expect(gen({media: landscapePhotos(2), aspectRatio: "1:1"}).canvas).toMatchObject({aspectRatio: "1:1", width: 1080, height: 1080});
+        expect(gen({media: landscapePhotos(2), aspectRatio: "4:3"}).canvas).toMatchObject({aspectRatio: "4:3", width: 1440, height: 1080});
     });
 
     it("keeps optional asset fields (capture time, original, hasAudio)", () => {
