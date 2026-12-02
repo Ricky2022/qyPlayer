@@ -19,12 +19,12 @@ The interface is available in Chinese and English. It follows the system languag
 
 The player (qyPlayer, 青云播放器) and the creator (qyMaker, 青云制作器) are two separate programs. Both run entirely on your machine. Windows 10 / 11 (64-bit) is required.
 
-Current version: [v0.6.2](https://github.com/Ricky2022/qyPlayer/releases/tag/v0.6.2). The previous version is [v0.6.1](https://github.com/Ricky2022/qyPlayer/releases/tag/v0.6.1), and the one before that is [v0.6.0](https://github.com/Ricky2022/qyPlayer/releases/tag/v0.6.0); v0.3.0 was only a preview with no official Release, and everything in it is included in 0.4.0.
+Current version: [v0.6.3](https://github.com/Ricky2022/qyPlayer/releases/tag/v0.6.3). The previous version is [v0.6.2](https://github.com/Ricky2022/qyPlayer/releases/tag/v0.6.2), and the one before that is [v0.6.1](https://github.com/Ricky2022/qyPlayer/releases/tag/v0.6.1); v0.3.0 was only a preview with no official Release, and everything in it is included in 0.4.0.
 
 | Program | Installer | Portable |
 | --- | --- | --- |
-| Player | [qyPlayer-0.6.2-Setup-x64.exe](https://github.com/Ricky2022/qyPlayer/releases/download/v0.6.2/qyPlayer-0.6.2-Setup-x64.exe) | [qyPlayer-0.6.2-x64-portable.zip](https://github.com/Ricky2022/qyPlayer/releases/download/v0.6.2/qyPlayer-0.6.2-x64-portable.zip) |
-| Creator | [qyMaker-0.6.2-Setup-x64.exe](https://github.com/Ricky2022/qyPlayer/releases/download/v0.6.2/qyMaker-0.6.2-Setup-x64.exe) | [qyMaker-0.6.2-x64-portable.zip](https://github.com/Ricky2022/qyPlayer/releases/download/v0.6.2/qyMaker-0.6.2-x64-portable.zip) |
+| Player | [qyPlayer-0.6.3-Setup-x64.exe](https://github.com/Ricky2022/qyPlayer/releases/download/v0.6.3/qyPlayer-0.6.3-Setup-x64.exe) | [qyPlayer-0.6.3-x64-portable.zip](https://github.com/Ricky2022/qyPlayer/releases/download/v0.6.3/qyPlayer-0.6.3-x64-portable.zip) |
+| Creator | [qyMaker-0.6.3-Setup-x64.exe](https://github.com/Ricky2022/qyPlayer/releases/download/v0.6.3/qyMaker-0.6.3-Setup-x64.exe) | [qyMaker-0.6.3-x64-portable.zip](https://github.com/Ricky2022/qyPlayer/releases/download/v0.6.3/qyMaker-0.6.3-x64-portable.zip) |
 
 All versions are on the [Releases](https://github.com/Ricky2022/qyPlayer/releases) page.
 
@@ -42,11 +42,11 @@ Since 0.6.2 there are Linux builds of the player and creator (x86_64). WebKitGTK
 
 | Program | AppImage | deb |
 | --- | --- | --- |
-| Player | [qyPlayer-0.6.2-x86_64.AppImage](https://github.com/Ricky2022/qyPlayer/releases/download/v0.6.2/qyPlayer-0.6.2-x86_64.AppImage) | [qyPlayer-0.6.2-amd64.deb](https://github.com/Ricky2022/qyPlayer/releases/download/v0.6.2/qyPlayer-0.6.2-amd64.deb) |
-| Creator | [qyMaker-0.6.2-x86_64.AppImage](https://github.com/Ricky2022/qyPlayer/releases/download/v0.6.2/qyMaker-0.6.2-x86_64.AppImage) | [qyMaker-0.6.2-amd64.deb](https://github.com/Ricky2022/qyPlayer/releases/download/v0.6.2/qyMaker-0.6.2-amd64.deb) |
+| Player | [qyPlayer-0.6.3-x86_64.AppImage](https://github.com/Ricky2022/qyPlayer/releases/download/v0.6.3/qyPlayer-0.6.3-x86_64.AppImage) | [qyPlayer-0.6.3-amd64.deb](https://github.com/Ricky2022/qyPlayer/releases/download/v0.6.3/qyPlayer-0.6.3-amd64.deb) |
+| Creator | [qyMaker-0.6.3-x86_64.AppImage](https://github.com/Ricky2022/qyPlayer/releases/download/v0.6.3/qyMaker-0.6.3-x86_64.AppImage) | [qyMaker-0.6.3-amd64.deb](https://github.com/Ricky2022/qyPlayer/releases/download/v0.6.3/qyMaker-0.6.3-amd64.deb) |
 
 - AppImage: make it executable and run it (you may need `libfuse2` / FUSE).
-- deb: `sudo apt install ./qyPlayer-0.6.2-amd64.deb` (or the matching creator file).
+- deb: `sudo apt install ./qyPlayer-0.6.3-amd64.deb` (or the matching creator file).
 - Local build commands and system packages are in [`docs/dev-0.6.2.md`](./docs/dev-0.6.2.md) §9 (Chinese).
 
 ## Download for Android
@@ -55,7 +55,7 @@ Since 0.5.0 there is an Android player. Install the APK directly; it is not dist
 
 | Program | File |
 | --- | --- |
-| Player | [qyPlayer-0.6.2-android-arm64.apk](https://github.com/Ricky2022/qyPlayer/releases/download/v0.6.2/qyPlayer-0.6.2-android-arm64.apk) |
+| Player | [qyPlayer-0.6.3-android-arm64.apk](https://github.com/Ricky2022/qyPlayer/releases/download/v0.6.3/qyPlayer-0.6.3-android-arm64.apk) |
 
 - The first install has to allow "install unknown apps": open the downloaded APK in your file manager and allow that source in the system settings when prompted.
 - In a file manager, WeChat or another app, choose "Open with" and pick qyPlayer to play a `.qyp`; opening another file while the app is running switches to the new film.
@@ -68,6 +68,10 @@ Since 0.5.0 there is an Android player. Install the APK directly; it is not dist
 ## Status
 
 The web version, the Windows and Linux desktop apps (player and creator) and the Android player all work. A macOS desktop build, a signed iOS package, an Android creator and AI-assisted editing have not been started (MP4 export is included since 0.3.0; the iOS project baseline is in 0.6.2).
+
+### 0.6.3
+
+0.6.3 is the next creator step: folder import, one photo from a burst, about 1/3/5/10 minutes spread across capture dates, and a film that runs as long as one track. The package format stays **0.5**. Details: [`docs/dev-0.6.3.md`](./docs/dev-0.6.3.md) (Chinese).
 
 ### 0.6.2
 
@@ -209,7 +213,7 @@ pnpm fixtures:build    # build sample packages and copy them to apps/web/public/
 
 On the live site, the sample files are attached to the GitHub Release `samples-v1` and downloaded into the site at deploy time.
 
-Desktop apps are built by GitHub Actions: pushing a `v*` tag (such as `v0.6.2`, which must match the version in both `tauri.conf.json` files) publishes a Release automatically (Windows + Linux + Android). When releasing, update the version and download links in both READMEs and in `.github/release-notes.md` too; `pnpm test` checks them. You can also run "Release qyPlayer" by hand on the Actions page to build without publishing. On Windows, building locally needs the Rust toolchain and the MSVC build tools: run `pnpm --filter @qyplayer/web build:player`, then `pnpm --filter @qyplayer/desktop-player bundle`; for the creator use `build:maker` and `@qyplayer/desktop-maker`. On Linux use `bundle:linux` (see [`docs/dev-0.6.2.md`](./docs/dev-0.6.2.md) §9). The player build omits the built-in music; the creator build includes it. Rust dependencies are pinned by `Cargo.lock` in the repository root and tests and builds use `--locked`; after changing a Rust dependency, run the release workflow by hand once, then replace `Cargo.lock` with the `cargo-lock` artifact and commit it.
+Desktop apps are built by GitHub Actions: pushing a `v*` tag (such as `v0.6.3`, which must match the version in both `tauri.conf.json` files) publishes a Release automatically (Windows + Linux + Android). When releasing, update the version and download links in both READMEs and in `.github/release-notes.md` too; `pnpm test` checks them. You can also run "Release qyPlayer" by hand on the Actions page to build without publishing. On Windows, building locally needs the Rust toolchain and the MSVC build tools: run `pnpm --filter @qyplayer/web build:player`, then `pnpm --filter @qyplayer/desktop-player bundle`; for the creator use `build:maker` and `@qyplayer/desktop-maker`. On Linux use `bundle:linux` (see [`docs/dev-0.6.2.md`](./docs/dev-0.6.2.md) §9). The player build omits the built-in music; the creator build includes it. Rust dependencies are pinned by `Cargo.lock` in the repository root and tests and builds use `--locked`; after changing a Rust dependency, run the release workflow by hand once, then replace `Cargo.lock` with the `cargo-lock` artifact and commit it.
 
 ## Sample media and licenses
 

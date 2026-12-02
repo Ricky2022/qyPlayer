@@ -1,3 +1,23 @@
+## 青云播放器 0.6.3 / qyPlayer 0.6.3
+
+### 中文
+
+0.6.3 是制作器的下一步：文件夹导入、连拍只留一张、大约 1/3/5/10 分钟按拍摄日期铺开、影片长度跟一首配乐走完。包格式仍是 0.5，0.6.2 的播放器可以打开。
+
+- 文件夹导入：网页和桌面制作器都可以选文件夹，包含子文件夹。不能用的文件进失败列表，不打断其余文件。
+- 连拍只留一张：拍摄时间接近、画面也接近的照片默认只采用更大的一张。未采用的还在列表里，可以再点「采用」。不删除原文件。
+- 大约 N 分钟：除长、中、短外，可以选大约 1、3、5、10 分钟。素材会按拍摄时间铺开，不会全来自同一个小时。素材填不满时按实际长度，并在界面上说明。
+- 跟曲：打开「让影片跟这首歌走完」后，整片时长对齐这首歌从起点到结束，歌和画面一起结束。导出的 MP4 带这段音乐。
+
+### English
+
+0.6.3 is the next creator step: folder import, one photo from a burst, about 1/3/5/10 minutes spread across capture dates, and a film that runs as long as one track. The package format stays 0.5, so a 0.6.2 player can open it.
+
+- Folder import: the web and desktop creator can pick a folder, including subfolders. Unsupported files go to the failure list and do not stop the rest.
+- Burst: photos from almost the same moment with similar content keep the larger file by default. The others stay in the list and can be used again. Nothing is deleted.
+- About N minutes: besides long, medium and short, choose about 1, 3, 5 or 10 minutes. Photos are spread across capture time instead of all coming from one hour. If there is not enough media, the film uses the length it can fill and says so.
+- Fit to the song: when “let the film run as long as this song” is on, the film matches the track from the start point to the end. The exported MP4 includes that music.
+
 ## 青云播放器 0.6.2 / qyPlayer 0.6.2
 
 ### 中文
@@ -84,15 +104,15 @@
 
 | 文件 / File | 说明 / Description |
 | --- | --- |
-| `qyPlayer-0.6.2-Setup-x64.exe` | 播放器安装包，装好后双击 .qyp 文件即可播放 / Player installer |
-| `qyPlayer-0.6.2-x64-portable.zip` | 播放器免安装版，解压后运行 `qyPlayer.exe` / Player, portable |
-| `qyMaker-0.6.2-Setup-x64.exe` | 制作器安装包 / Creator installer |
-| `qyMaker-0.6.2-x64-portable.zip` | 制作器免安装版，解压后运行 `qyMaker.exe` / Creator, portable |
-| `qyPlayer-0.6.2-x86_64.AppImage` | Linux 播放器 AppImage / Linux player AppImage |
-| `qyPlayer-0.6.2-amd64.deb` | Linux 播放器 deb / Linux player .deb |
-| `qyMaker-0.6.2-x86_64.AppImage` | Linux 制作器 AppImage / Linux creator AppImage |
-| `qyMaker-0.6.2-amd64.deb` | Linux 制作器 deb / Linux creator .deb |
-| `qyPlayer-0.6.2-android-arm64.apk` | Android 播放器，Android 10 及以上、arm64 / Android player, Android 10+ on arm64 |
+| `qyPlayer-0.6.3-Setup-x64.exe` | 播放器安装包，装好后双击 .qyp 文件即可播放 / Player installer |
+| `qyPlayer-0.6.3-x64-portable.zip` | 播放器免安装版，解压后运行 `qyPlayer.exe` / Player, portable |
+| `qyMaker-0.6.3-Setup-x64.exe` | 制作器安装包 / Creator installer |
+| `qyMaker-0.6.3-x64-portable.zip` | 制作器免安装版，解压后运行 `qyMaker.exe` / Creator, portable |
+| `qyPlayer-0.6.3-x86_64.AppImage` | Linux 播放器 AppImage / Linux player AppImage |
+| `qyPlayer-0.6.3-amd64.deb` | Linux 播放器 deb / Linux player .deb |
+| `qyMaker-0.6.3-x86_64.AppImage` | Linux 制作器 AppImage / Linux creator AppImage |
+| `qyMaker-0.6.3-amd64.deb` | Linux 制作器 deb / Linux creator .deb |
+| `qyPlayer-0.6.3-android-arm64.apk` | Android 播放器，Android 10 及以上、arm64 / Android player, Android 10+ on arm64 |
 
 系统要求：Windows 10 / 11（64 位）；Linux x86_64（需 WebKitGTK 4.1）；Android 10 及以上（arm64），系统的 Android System WebView 80 及以上。
 Requires Windows 10 / 11 (64-bit), Linux x86_64 with WebKitGTK 4.1, or Android 10 and later on arm64 with Android System WebView 80 or later.

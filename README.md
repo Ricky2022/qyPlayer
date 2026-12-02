@@ -19,12 +19,12 @@
 
 播放器（青云播放器 / qyPlayer）和制作器（青云制作器 / qyMaker）是两个独立的程序，都只在本机运行。需要 Windows 10 / 11（64 位）。
 
-当前版本：[v0.6.2](https://github.com/Ricky2022/qyPlayer/releases/tag/v0.6.2)。上一个版本是 [v0.6.1](https://github.com/Ricky2022/qyPlayer/releases/tag/v0.6.1)，再上一个是 [v0.6.0](https://github.com/Ricky2022/qyPlayer/releases/tag/v0.6.0)；v0.3.0 只是预览版，没有发布正式 Release，它的内容都包含在 0.4.0 里。
+当前版本：[v0.6.3](https://github.com/Ricky2022/qyPlayer/releases/tag/v0.6.3)。上一个版本是 [v0.6.2](https://github.com/Ricky2022/qyPlayer/releases/tag/v0.6.2)，再上一个是 [v0.6.1](https://github.com/Ricky2022/qyPlayer/releases/tag/v0.6.1)；v0.3.0 只是预览版，没有发布正式 Release，它的内容都包含在 0.4.0 里。
 
 | 程序 | 安装包 | 免安装版 |
 | --- | --- | --- |
-| 播放器 | [qyPlayer-0.6.2-Setup-x64.exe](https://github.com/Ricky2022/qyPlayer/releases/download/v0.6.2/qyPlayer-0.6.2-Setup-x64.exe) | [qyPlayer-0.6.2-x64-portable.zip](https://github.com/Ricky2022/qyPlayer/releases/download/v0.6.2/qyPlayer-0.6.2-x64-portable.zip) |
-| 制作器 | [qyMaker-0.6.2-Setup-x64.exe](https://github.com/Ricky2022/qyPlayer/releases/download/v0.6.2/qyMaker-0.6.2-Setup-x64.exe) | [qyMaker-0.6.2-x64-portable.zip](https://github.com/Ricky2022/qyPlayer/releases/download/v0.6.2/qyMaker-0.6.2-x64-portable.zip) |
+| 播放器 | [qyPlayer-0.6.3-Setup-x64.exe](https://github.com/Ricky2022/qyPlayer/releases/download/v0.6.3/qyPlayer-0.6.3-Setup-x64.exe) | [qyPlayer-0.6.3-x64-portable.zip](https://github.com/Ricky2022/qyPlayer/releases/download/v0.6.3/qyPlayer-0.6.3-x64-portable.zip) |
+| 制作器 | [qyMaker-0.6.3-Setup-x64.exe](https://github.com/Ricky2022/qyPlayer/releases/download/v0.6.3/qyMaker-0.6.3-Setup-x64.exe) | [qyMaker-0.6.3-x64-portable.zip](https://github.com/Ricky2022/qyPlayer/releases/download/v0.6.3/qyMaker-0.6.3-x64-portable.zip) |
 
 所有版本见 [Releases](https://github.com/Ricky2022/qyPlayer/releases)。
 
@@ -42,11 +42,11 @@
 
 | 程序 | AppImage | deb |
 | --- | --- | --- |
-| 播放器 | [qyPlayer-0.6.2-x86_64.AppImage](https://github.com/Ricky2022/qyPlayer/releases/download/v0.6.2/qyPlayer-0.6.2-x86_64.AppImage) | [qyPlayer-0.6.2-amd64.deb](https://github.com/Ricky2022/qyPlayer/releases/download/v0.6.2/qyPlayer-0.6.2-amd64.deb) |
-| 制作器 | [qyMaker-0.6.2-x86_64.AppImage](https://github.com/Ricky2022/qyPlayer/releases/download/v0.6.2/qyMaker-0.6.2-x86_64.AppImage) | [qyMaker-0.6.2-amd64.deb](https://github.com/Ricky2022/qyPlayer/releases/download/v0.6.2/qyMaker-0.6.2-amd64.deb) |
+| 播放器 | [qyPlayer-0.6.3-x86_64.AppImage](https://github.com/Ricky2022/qyPlayer/releases/download/v0.6.3/qyPlayer-0.6.3-x86_64.AppImage) | [qyPlayer-0.6.3-amd64.deb](https://github.com/Ricky2022/qyPlayer/releases/download/v0.6.3/qyPlayer-0.6.3-amd64.deb) |
+| 制作器 | [qyMaker-0.6.3-x86_64.AppImage](https://github.com/Ricky2022/qyPlayer/releases/download/v0.6.3/qyMaker-0.6.3-x86_64.AppImage) | [qyMaker-0.6.3-amd64.deb](https://github.com/Ricky2022/qyPlayer/releases/download/v0.6.3/qyMaker-0.6.3-amd64.deb) |
 
 - AppImage：赋予执行权限后直接运行（可能需要 `libfuse2` / FUSE）。
-- deb：`sudo apt install ./qyPlayer-0.6.2-amd64.deb`（或制作器对应文件名）。
+- deb：`sudo apt install ./qyPlayer-0.6.3-amd64.deb`（或制作器对应文件名）。
 - 本地构建命令与系统依赖见 [`docs/dev-0.6.2.md`](./docs/dev-0.6.2.md) §9。
 
 ## 下载 Android 版
@@ -55,7 +55,7 @@
 
 | 程序 | 文件 |
 | --- | --- |
-| 播放器 | [qyPlayer-0.6.2-android-arm64.apk](https://github.com/Ricky2022/qyPlayer/releases/download/v0.6.2/qyPlayer-0.6.2-android-arm64.apk) |
+| 播放器 | [qyPlayer-0.6.3-android-arm64.apk](https://github.com/Ricky2022/qyPlayer/releases/download/v0.6.3/qyPlayer-0.6.3-android-arm64.apk) |
 
 - 第一次安装要允许“安装未知来源应用”：在文件管理器里点开下载的 APK，按提示在系统设置里为这个来源打开权限。
 - 在文件管理器、微信等应用里选“用其他应用打开”，选“青云播放器”就能播放 `.qyp`；应用已经在运行时再打开一个文件，会换成新的一部。
@@ -68,6 +68,10 @@
 ## 当前状态
 
 Web 版、Windows / Linux 桌面版（播放器和制作器）和 Android 播放器都已可用；macOS 桌面、已签名 iOS 包、Android 制作器和 AI 编排还没有开始（MP4 导出已包含在 0.3.0 起的版本里；iOS 工程基线见 0.6.2）。
+
+### 0.6.3
+
+0.6.3 是制作器的下一步：文件夹导入、连拍只留一张、大约 1/3/5/10 分钟按拍摄日期铺开、影片长度跟一首配乐走完。包格式仍是 **0.5**。详细见 [`docs/dev-0.6.3.md`](./docs/dev-0.6.3.md)。
 
 ### 0.6.2
 
@@ -209,7 +213,7 @@ pnpm fixtures:build    # 构建示例包，并复制到 apps/web/public/samples�
 
 线上站点的示例文件放在 GitHub Release `samples-v1` 的附件里，部署时下载到站点中。
 
-桌面版由 GitHub Actions 构建：推送 `v*` 标签（如 `v0.6.2`，要与两个 `tauri.conf.json` 里的版本号一致）会自动发布 Release（Windows + Linux + Android）；发版时要同时更新两份 README 和 `.github/release-notes.md` 里的版本号和下载链接，`pnpm test` 会检查；也可以在 Actions 页手动运行 “Release qyPlayer” 只构建、不发布。Windows 本地构建需要 Rust 工具链和 MSVC：先 `pnpm --filter @qyplayer/web build:player`，再 `pnpm --filter @qyplayer/desktop-player bundle`；制作器用 `build:maker` 和 `@qyplayer/desktop-maker`。Linux 用 `bundle:linux`（见 [`docs/dev-0.6.2.md`](./docs/dev-0.6.2.md) §9）。播放器的构建不含内置配乐，制作器的含。Rust 依赖由根目录的 `Cargo.lock` 固定，测试和构建都加了 `--locked`；改了 Rust 依赖后，手动运行一次发版工作流，下载附件 `cargo-lock` 替换它再提交。
+桌面版由 GitHub Actions 构建：推送 `v*` 标签（如 `v0.6.3`，要与两个 `tauri.conf.json` 里的版本号一致）会自动发布 Release（Windows + Linux + Android）；发版时要同时更新两份 README 和 `.github/release-notes.md` 里的版本号和下载链接，`pnpm test` 会检查；也可以在 Actions 页手动运行 “Release qyPlayer” 只构建、不发布。Windows 本地构建需要 Rust 工具链和 MSVC：先 `pnpm --filter @qyplayer/web build:player`，再 `pnpm --filter @qyplayer/desktop-player bundle`；制作器用 `build:maker` 和 `@qyplayer/desktop-maker`。Linux 用 `bundle:linux`（见 [`docs/dev-0.6.2.md`](./docs/dev-0.6.2.md) §9）。播放器的构建不含内置配乐，制作器的含。Rust 依赖由根目录的 `Cargo.lock` 固定，测试和构建都加了 `--locked`；改了 Rust 依赖后，手动运行一次发版工作流，下载附件 `cargo-lock` 替换它再提交。
 
 ## 示例素材与许可
 
