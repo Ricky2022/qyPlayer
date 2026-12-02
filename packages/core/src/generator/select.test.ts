@@ -1,5 +1,5 @@
 import {describe, expect, it} from "vitest";
-import {LENGTH_CHOICES, selectByLength, targetCount} from "./select";
+import {estimateFilmSeconds, LENGTH_CHOICES, minFilmSeconds, minuteSeconds, selectByLength, targetCount, trimToMusic} from "./select";
 
 const at = (minutes: number): string => new Date(Date.UTC(2026, 9, 1, 0, minutes)).toISOString();
 const timed = (minutes: readonly number[]) => minutes.map((m) => ({capturedAt: at(m)}));
@@ -13,6 +13,14 @@ describe("targetCount", () => {
         expect(targetCount(10, "short")).toBe(3);
         expect(targetCount(11, "medium")).toBe(7);
         expect(targetCount(100, "short")).toBe(30);
+        expect(targetCount(0, "m3")).toBe(0);
+        expect(targetCount(100, "m1")).toBe(20);
+        expect(targetCount(100, "m3")).toBe(60);
+        expect(targetCount(100, "m5")).toBe(100);
+        expect(targetCount(100, "m10")).toBe(100);
+        expect(targetCount(9, "m1")).toBe(9);
+        expect(minuteSeconds("m3")).toBe(180);
+        expect(minuteSeconds("long")).toBeNull();
     });
 });
 
@@ -65,5 +73,52 @@ describe("selectByLength", () => {
             expect(new Set(kept).size).toBe(kept.length);
             expect(selectByLength(items, length)).toEqual(kept);
         }
+    });
+
+    it("大约 3 分钟时，密集的一下午不会挤掉前后两天", () => {
+        const day = (date: number, hour: number, count: number, stepSeconds: number) => Array.from({length: count}, (_, i) => ({
+            capturedAt: new Date(Date.UTC(2026, 9, date, hour, 0, i * stepSeconds)).toISOString(),
+            bytes: 1000,
+        }));
+        const items = [...day(1, 10, 5, 60), ...day(2, 14, 90, 20), ...day(3, 10, 5, 60)];
+        const kept = selectByLength(items, "m3");
+        expect(kept).toHaveLength(60);
+        const days = new Set(kept.map((index) => items[index].capturedAt.slice(0, 10)));
+        expect([...days].sort()).toEqual(["2026-10-01", "2026-10-02", "2026-10-03"]);
+        expect(kept.filter((index) => !items[index].capturedAt.startsWith("2026-10-02"))).toHaveLength(10);
+    });
+
+    it("同一小时里优先留下更大的文件，没有拍摄时间的只补空位并排在最后", () => {
+        const hour = Array.from({length: 30}, (_, i) => ({
+            capturedAt: new Date(Date.UTC(2026, 9, 2, 14, 0, i)).toISOString(),
+            bytes: i + 1,
+        }));
+        expect(selectByLength(hour, "m1")).toEqual(Array.from({length: 20}, (_, i) => i + 10));
+
+        const timed = Array.from({length: 15}, (_, i) => ({capturedAt: new Date(Date.UTC(2026, 9, 2, 14, 0, i)).toISOString(), bytes: 1}));
+        const mixed = [...timed, ...Array.from({length: 10}, () => ({}))];
+        const kept = selectByLength(mixed, "m1");
+        expect(kept).toEqual([...Array.from({length: 15}, (_, i) => i), 15, 16, 17, 18, 19]);
+
+        const untimedMiddle = [
+            {capturedAt: new Date(Date.UTC(2026, 9, 2, 14, 0, 0)).toISOString()},
+            {},
+            {capturedAt: new Date(Date.UTC(2026, 9, 2, 15, 0, 0)).toISOString()},
+        ];
+        expect(selectByLength(untimedMiddle, "m1")).toEqual([0, 2, 1]);
+    });
+});
+
+describe("trimToMusic", () => {
+    it("歌曲更短时从最密的小时少留几张，最短成片不超过歌曲加 2 秒", () => {
+        const photos = Array.from({length: 80}, (_, i) => ({
+            type: "image" as const,
+            capturedAt: new Date(Date.UTC(2026, 9, 2, 14, 0, i)).toISOString(),
+        }));
+        const kept = trimToMusic(photos, 130);
+        expect(kept).toHaveLength(62);
+        expect(minFilmSeconds(kept)).toBeLessThanOrEqual(132);
+        expect(minFilmSeconds([...kept, photos[62]!])).toBeGreaterThan(132);
+        expect(estimateFilmSeconds(kept)).toBe(62 * 3);
     });
 });

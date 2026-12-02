@@ -59,11 +59,13 @@ interface EmptyStateProps {
     messageOnly?: boolean;
     disabled: boolean;
     onAdd: () => void;
+    /** 能选文件夹时提供 */
+    onAddFolder?: () => void;
     onOpen: () => void;
 }
 
 /** 空状态（3A.13）：两个大按钮和一行拖放提示 */
-export const EmptyState = function EmptyState({messageOnly, disabled, onAdd, onOpen}: EmptyStateProps) {
+export const EmptyState = function EmptyState({messageOnly, disabled, onAdd, onAddFolder, onOpen}: EmptyStateProps) {
     const classes = useStyles();
     const {t} = useI18n();
     // eslint-disable-next-line @typescript-eslint/strict-boolean-expressions
@@ -79,6 +81,11 @@ export const EmptyState = function EmptyState({messageOnly, disabled, onAdd, onO
             <button className={`${classes.big} ${classes.bigPrimary}`} disabled={disabled} onClick={onAdd}>
                 {t("emptyAdd")}
             </button>
+            {onAddFolder && (
+                <button className={classes.big} disabled={disabled} onClick={onAddFolder}>
+                    {t("emptyAddFolder")}
+                </button>
+            )}
             <button className={classes.big} disabled={disabled} onClick={onOpen}>
                 {t("emptyOpen")}
             </button>

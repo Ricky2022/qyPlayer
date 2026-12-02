@@ -1,6 +1,6 @@
 import {useEffect, useMemo} from "react";
 import {createUseStyles} from "react-jss";
-import {LENGTH_MIN_MEDIA, TEMPLATES, targetCount, type AspectRatio, type LengthChoice} from "@qyplayer/core";
+import {LENGTH_MIN_MEDIA, MINUTE_LENGTHS, MINUTE_OF, TEMPLATES, estimateFilmSeconds, isMinuteLength, minuteSeconds, targetCount, type AspectRatio, type LengthChoice} from "@qyplayer/core";
 import {useI18n} from "../i18n";
 import {theme} from "../ui/theme";
 import type {MusicEntry} from "./buildPackage";
@@ -106,6 +106,7 @@ interface SettingsPanelProps {
     onTransition: (transition: TransitionSetting) => void;
     onLook: (look: LookSetting) => void;
     onLength: (length: LengthChoice) => void;
+    onFitMusic: (fit: boolean) => void;
     onMusic: (music: MusicChoice) => void;
     onMusicVolume: (volume: number, at: number) => void;
     /** duration 是当前配乐时长，用于限制起点上限 */
@@ -118,7 +119,7 @@ interface SettingsPanelProps {
 
 /** 设置面板（3A.9）：标题、比例、模板、转场、配乐、换一版 */
 // eslint-disable-next-line @stylistic/max-len
-export const SettingsPanel = function SettingsPanel({doc, resolvedAspect, disabled, hasVideoSound, customMusic, placeholderTitle, transcode, onTranscode, onTitle, onSubtitle, onShowTitle, onAspect, onTemplate, onTransition, onLook, onLength, onMusic, onMusicVolume, onMusicStart, onVideoVolume, onDuckMusic, onPickMusic, onReroll}: SettingsPanelProps) {
+export const SettingsPanel = function SettingsPanel({doc, resolvedAspect, disabled, hasVideoSound, customMusic, placeholderTitle, transcode, onTranscode, onTitle, onSubtitle, onShowTitle, onAspect, onTemplate, onTransition, onLook, onLength, onFitMusic, onMusic, onMusicVolume, onMusicStart, onVideoVolume, onDuckMusic, onPickMusic, onReroll}: SettingsPanelProps) {
     const classes = useStyles();
     const {lang, t} = useI18n();
     const ratioName = resolvedAspect === "16:9"
@@ -165,8 +166,13 @@ export const SettingsPanel = function SettingsPanel({doc, resolvedAspect, disabl
         {value: "long", label: t("makerLengthLong")},
         {value: "medium", label: t("makerLengthMedium", {count: targetCount(doc.media.length, "medium")})},
         {value: "short", label: t("makerLengthShort", {count: targetCount(doc.media.length, "short")})},
+        ...MINUTE_LENGTHS.map((value) => ({value, label: t("makerLengthMinute", {minutes: MINUTE_OF[value]})})),
     ];
     const lengthLocked = doc.media.length < LENGTH_MIN_MEDIA;
+    const adopted = doc.media.filter((item) => item.adopted !== false);
+    const askedSeconds = minuteSeconds(doc.length);
+    const filledSeconds = estimateFilmSeconds(adopted);
+    const lengthShortfall = askedSeconds !== null && filledSeconds + 2 < askedSeconds;
     const preview = useTrackPreview();
     const pickedCustom = doc.music.kind === "custom" ? doc.music.entry : customMusic;
     const builtin = doc.music.kind === "builtin" ? findBuiltinTrack(doc.music.trackId) : undefined;
@@ -239,13 +245,20 @@ export const SettingsPanel = function SettingsPanel({doc, resolvedAspect, disabl
                 <div className={classes.choices}>
                     {lengths.map((option) => (
                         <label key={option.value} className={classes.choice}>
-                            <input type="radio" name="qy-length" checked={doc.length === option.value} disabled={disabled || lengthLocked} onChange={() => onLength(option.value)} />
+                            <input
+                                type="radio"
+                                name="qy-length"
+                                checked={doc.length === option.value}
+                                disabled={disabled || (lengthLocked && !isMinuteLength(option.value))}
+                                onChange={() => onLength(option.value)}
+                            />
                             {" "}
                             {option.label}
                         </label>
                     ))}
                 </div>
                 {lengthLocked && <p className={classes.hint}>{t("makerLengthFew", {min: LENGTH_MIN_MEDIA})}</p>}
+                {lengthShortfall && <p className={classes.hint}>{t("makerLengthShortfall", {time: formatDuration(filledSeconds)})}</p>}
             </fieldset>
 
             <fieldset className={classes.section}>
@@ -383,6 +396,16 @@ export const SettingsPanel = function SettingsPanel({doc, resolvedAspect, disabl
                                     {t(startPreviewing ? "musicPreviewStop" : "musicStartPreview")}
                                 </button>
                             </div>
+                        </>
+                    )}
+                    {doc.music.kind !== "none" && (
+                        <>
+                            <label className={classes.choice}>
+                                <input type="checkbox" checked={doc.fitMusic} disabled={disabled} onChange={(event) => onFitMusic(event.target.checked)} />
+                                {" "}
+                                {t("makerFitMusic")}
+                            </label>
+                            {doc.fitMusic && <p className={classes.hint}>{t("makerFitMusicHint")}</p>}
                         </>
                     )}
                     {hasVideoSound && (

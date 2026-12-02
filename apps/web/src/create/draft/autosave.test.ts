@@ -1,8 +1,8 @@
 import {describe, expect, it} from "vitest";
-import {addMedia, createEditor, currentDoc, editPages, removeMedia, setMusic, setTitle, type EditorMediaInput, type EditorState} from "../editor/state";
+import {addMedia, createEditor, currentDoc, editPages, removeMedia, setFitMusic, setMusic, setTitle, type EditorMediaInput, type EditorState} from "../editor/state";
 import {updatePage} from "../editor/pages";
 import {clearDraft, readDraft, writeDraft} from "./autosave";
-import type {DraftDoc} from "./serialize";
+import {draftToContent, serializeDraft, type DraftDoc} from "./serialize";
 import {memoryDraftStore, type DraftStore} from "./store";
 
 const photo = (name: string): EditorMediaInput => ({
@@ -62,7 +62,29 @@ describe("草稿", () => {
         expect(await loaded?.content.media[0]!.blob.text()).toBe("b");
         expect(loaded?.content.pages?.[0]?.items[0]?.key).toBe(1);
         expect(loaded?.content.pages?.[0]?.duration).toBe(6);
-        expect(loaded?.content).toMatchObject({musicVolume: 1, musicStart: 0, videoVolume: 1, duckMusic: true, coverPageIndex: null});
+        expect(loaded?.content).toMatchObject({
+            musicVolume: 1,
+            musicStart: 0,
+            fitMusic: false,
+            videoVolume: 1,
+            duckMusic: true,
+            coverPageIndex: null,
+        });
+    });
+
+    it("跟曲和连拍未采用能写回；旧草稿没有这两个字段时当作关掉、并且采用", () => {
+        let state = addMedia(fresh(), [{...photo("a"), adopted: false}]).state;
+        state = setFitMusic(state, true);
+        const serialized = serializeDraft(currentDoc(state));
+        const blobs = new Map(serialized.files.map((file) => [file.blobKey, file.blob]));
+        const content = draftToContent(serialized.doc, blobs);
+        expect(content?.fitMusic).toBe(true);
+        expect(content?.media[0]?.adopted).toBe(false);
+        const {fitMusic: _fitMusic, ...withoutFit} = serialized.doc;
+        const legacyMedia = withoutFit.media.map(({adopted: _adopted, ...item}) => item);
+        const legacy = draftToContent({...withoutFit, media: legacyMedia}, blobs);
+        expect(legacy?.fitMusic).toBe(false);
+        expect(legacy?.media[0]?.adopted).toBeUndefined();
     });
 
     it("先写还没有的文件，再写 meta；第二次不重复写，删掉的素材的文件被删掉", async () => {

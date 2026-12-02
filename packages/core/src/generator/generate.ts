@@ -132,6 +132,11 @@ export interface GenerateOptions {
     };
     /** 手动编排（docs/dev-0.4.1.md 2）：给了就不再自动分页，按它排页；缺省时由 planPages 自动编排 */
     pages?: readonly PagePlan[];
+    /**
+     * 让整片时长（转场已经算在页时长里）对齐到这个秒数。
+     * 只在制作器打开“让影片跟这首歌走完”时传入。缺省时仍按 0.7–1.6 缩放。
+     */
+    fitSeconds?: number;
 }
 
 export type GenerateErrorCode = "no-media" | "too-many-media" | "unknown-template" | "unknown-transition" | "unknown-look" | "invalid-media" | "duplicate-media-id" | "invalid-plan" | "invalid-volume";
@@ -507,6 +512,46 @@ const enterOf = function enterOf(choice: EnterChoice | undefined, delay: number)
     const duration = GENERATOR_LIMITS.enterSeconds;
     return type === "slide" ? {type, direction: choice?.direction ?? "left", delay, duration} : {type, delay, duration};
 };
+/** 把没有指定时长的页摊到 target 秒。每页至少能放下转场。加总尽量等于目标毫秒 */
+const fitPageDurations = function fitPageDurations(durationsMs: number[], drafts: readonly Draft[], fitSeconds: number): void {
+    const flex = drafts.map((draft, index) => draft.fixed ? -1 : index).filter((index) => index >= 0);
+    if (flex.length === 0) {
+        return;
+    }
+    const targetMs = Math.round(fitSeconds * 1000);
+    const fixedSum = durationsMs.reduce((sum, ms, index) => drafts[index]!.fixed ? sum + ms : sum, 0);
+    const minMs = Math.round(GENERATOR_LIMITS.transitionSeconds * 2 * 1000);
+    const remain = Math.max(flex.length * minMs, targetMs - fixedSum);
+    const baseSum = flex.reduce((sum, index) => sum + drafts[index]!.baseMs, 0);
+    if (baseSum <= 0) {
+        return;
+    }
+    const assigned = flex.map((index) => Math.max(minMs, Math.floor((remain * drafts[index]!.baseMs) / baseSum)));
+    let drift = remain - assigned.reduce((sum, ms) => sum + ms, 0);
+    let guard = 0;
+    while (drift !== 0 && guard < assigned.length * (Math.abs(drift) + 1)) {
+        let moved = false;
+        for (let i = 0; i < assigned.length && drift !== 0; i++) {
+            if (drift > 0) {
+                assigned[i] = assigned[i]! + 1;
+                drift -= 1;
+                moved = true;
+            } else if (assigned[i]! > minMs) {
+                assigned[i] = assigned[i]! - 1;
+                drift += 1;
+                moved = true;
+            }
+        }
+        if (!moved) {
+            break;
+        }
+        guard += 1;
+    }
+    flex.forEach((index, i) => {
+        durationsMs[index] = assigned[i]!;
+    });
+};
+
 export const generateManifest = function generateManifest(options: GenerateOptions): Manifest {
     const template = validateInput(options);
     const {aspectRatio} = options;
@@ -543,15 +588,21 @@ export const generateManifest = function generateManifest(options: GenerateOptio
         return {plan, media, multi, isVideo: false, baseMs: Math.round(base * 1000), fixed: false};
     });
 
-    // 2. 节奏（PRD 6.3.1）：按音乐时长缩放没有指定时长的照片页
+    // 2. 节奏（PRD 6.3.1）：按音乐时长缩放没有指定时长的照片页。
+    // 跟曲时不走 0.7–1.6 的夹紧，直接把可缩放的页摊到 fitSeconds。
+    const fitSeconds = options.fitSeconds ?? 0;
+    const fitting = fitSeconds > 0;
     const fixedMs = drafts.filter((d) => d.fixed).reduce((s, d) => s + d.baseMs, 0);
     const autoMs = drafts.filter((d) => !d.fixed).reduce((s, d) => s + d.baseMs, 0);
     let scale = 1;
-    if (options.music && autoMs > 0) {
+    if (options.music && autoMs > 0 && !fitting) {
         const musicMs = options.music.duration * 1000;
         scale = Math.min(GENERATOR_LIMITS.maxScale, Math.max(GENERATOR_LIMITS.minScale, (musicMs - fixedMs) / autoMs));
     }
     const durationsMs = drafts.map((d) => d.fixed ? d.baseMs : Math.round(d.baseMs * scale));
+    if (fitting) {
+        fitPageDurations(durationsMs, drafts, fitSeconds);
+    }
     const totalMs = durationsMs.reduce((s, d) => s + d, 0);
 
     // 3. 转场、入场、组装页
@@ -644,7 +695,8 @@ export const generateManifest = function generateManifest(options: GenerateOptio
             assetId: music.id,
             volume: music.volume ?? 1,
             // 影片比音乐长（音乐偏短）时循环；影片比音乐短时在影片结束处淡出（PRD A-04）
-            loop: filmSeconds > music.duration + 1e-6,
+            // 跟曲时允许 2 秒误差，避免刚好比整首长一点点就从头循环
+            loop: fitting ? filmSeconds > music.duration + 2 : filmSeconds > music.duration + 1e-6,
             fadeIn: round3(Math.min(GENERATOR_LIMITS.bgmFadeInSeconds, filmSeconds / 2)),
             fadeOut: round3(Math.min(GENERATOR_LIMITS.bgmFadeOutSeconds, filmSeconds / 2)),
             // 总是写出来：重新打开时据此区分“关掉了压低”和“旧包没有这个字段”

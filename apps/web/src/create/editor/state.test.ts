@@ -23,7 +23,9 @@ import {
     coverAfterRemove,
     coverAfterSplit,
     maxMusicStart,
+    setAdopted,
     setCoverPageIndex,
+    setFitMusic,
     setMusic,
     setMusicStart,
     setMusicVolume,
@@ -225,6 +227,32 @@ describe("编辑状态：时长档位", () => {
         state = removeMedia(state, doc.media[0]!.key);
         expect(selectedMedia(currentDoc(state))).toHaveLength(6);
     });
+
+    it("连拍未采用的不进成片，改回采用后出现；只有一张时不需要标", () => {
+        const at = (minute: number): string => new Date(Date.UTC(2026, 9, 2, 14, minute)).toISOString();
+        let state = addMedia(fresh(), [
+            {...photo("a.jpg", at(0)), adopted: false},
+            photo("b.jpg", at(1)),
+        ]).state;
+        expect(selectedMedia(currentDoc(state)).map((item) => item.fileName)).toEqual(["b.jpg"]);
+        state = setAdopted(state, currentDoc(state).media[0]!.key, true);
+        expect(selectedMedia(currentDoc(state)).map((item) => item.fileName)).toEqual(["a.jpg", "b.jpg"]);
+        expect(setAdopted(state, currentDoc(state).media[0]!.key, true)).toBe(state);
+        expect(selectedMedia(currentDoc(addMedia(fresh(), [photo("only.jpg")]).state))).toHaveLength(1);
+    });
+
+    it("跟这首歌走完时，素材多过歌曲能撑住的长度就少用一些", () => {
+        let state = timedPhotos(80);
+        const entry = {blob: new Blob(["m"]), mimeType: "audio/mpeg", duration: 30, source: {mimeType: "audio/mpeg", transcoded: false as const}};
+        state = setMusic(state, {kind: "custom", entry});
+        expect(selectedMedia(currentDoc(state))).toHaveLength(80);
+        state = setFitMusic(state, true);
+        const chosen = selectedMedia(currentDoc(state));
+        expect(chosen.length).toBeLessThan(80);
+        expect(chosen.length).toBeGreaterThan(1);
+        expect(setFitMusic(state, true)).toBe(state);
+        expect(currentDoc(fresh()).fitMusic).toBe(false);
+    });
 });
 
 describe("编辑状态：标题输入合并", () => {
@@ -326,6 +354,7 @@ describe("编辑状态：撤销和重做", () => {
             "aspect",
             "coverPageIndex",
             "duckMusic",
+            "fitMusic",
             "length",
             "look",
             "media",
@@ -406,6 +435,7 @@ describe("编辑状态：新建和打开", () => {
             music: {kind: "none"},
             musicVolume: 1,
             musicStart: 0,
+            fitMusic: false,
             videoVolume: 0.4,
             duckMusic: false,
             seed: 5,

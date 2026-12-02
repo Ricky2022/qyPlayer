@@ -90,7 +90,9 @@ export interface PreviewState {
  * 去抖 300 毫秒；生成中又有新变化，则丢弃当前这次，按最新内容再来。
  */
 export const usePreview = function usePreview(doc: EditorDoc, defaultTitleWord: string): PreviewState {
-    const {media, aspect, templateId, transition, look, length, music, seed, showTitle, pages} = doc;
+    const {media, aspect, templateId, transition, look, length, music, seed, showTitle, pages, fitMusic} = doc;
+    // 跟曲时起点会改变整片时长，要重新生成；关掉时起点仍只改当前预览的 bgm.start
+    const fitStart = fitMusic ? doc.musicStart : 0;
     // 只在「有没有可画的标题」之间变化时重新生成。中间改字仍走 applyTitle
     const hasTitleText = doc.title.trim() !== "";
     const [result, setResult] = useState<PreviewResult | null>(null);
@@ -171,6 +173,7 @@ export const usePreview = function usePreview(doc: EditorDoc, defaultTitleWord: 
                             title: titleRef.current,
                             subtitle: subtitleRef.current,
                             showTitle,
+                            fitMusic,
                             ...audioRef.current,
                         },
                         {...musicEntry && {music: musicEntry}, defaultTitleWord},
@@ -180,7 +183,14 @@ export const usePreview = function usePreview(doc: EditorDoc, defaultTitleWord: 
                         controller.dispose();
                         return;
                     }
-                    const defaultTitle = defaultFilmTitle(selectedMedia({media, length}).map((item) => item.capturedAt), defaultTitleWord);
+                    const chosen = selectedMedia({
+                        media,
+                        length,
+                        fitMusic,
+                        music,
+                        musicStart: audioRef.current.musicStart,
+                    });
+                    const defaultTitle = defaultFilmTitle(chosen.map((item) => item.capturedAt), defaultTitleWord);
                     const next: PreviewResult = {controller, manifest, defaultTitle, opened, card: {busy: false, stale: false}};
                     applyText(next, titleRef.current, subtitleRef.current);
                     setResult((previous) => {
@@ -203,7 +213,22 @@ export const usePreview = function usePreview(doc: EditorDoc, defaultTitleWord: 
             cancelled = true;
             clearTimeout(timer);
         };
-    }, [media, aspect, templateId, transition, look, length, music, seed, showTitle, hasTitleText, pages, defaultTitleWord]);
+    }, [
+        media,
+        aspect,
+        templateId,
+        transition,
+        look,
+        length,
+        music,
+        seed,
+        showTitle,
+        hasTitleText,
+        pages,
+        fitMusic,
+        fitStart,
+        defaultTitleWord,
+    ]);
 
     // 离开页面时释放播放器
     useEffect(

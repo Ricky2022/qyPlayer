@@ -70,6 +70,7 @@ const useStyles = createUseStyles({
     info: {flex: 1, minWidth: 0},
     name: {overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 14},
     meta: {fontSize: 12, color: theme.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap"},
+    note: {fontSize: 12, color: theme.muted, whiteSpace: "nowrap"},
     actions: {display: "flex", alignItems: "center", flex: "none"},
     iconButton: {
         display: "inline-flex",
@@ -180,6 +181,9 @@ interface AssetPanelProps {
     /** 手机环境下素材累计超过 300 MB：在列表上方显示提示条 */
     sizeWarning: boolean;
     onAdd: () => void;
+    /** 能选文件夹时提供。选不了的浏览器不传，按钮不出现 */
+    onAddFolder?: () => void;
+    onAdopt: (key: number) => void;
     onMove: (from: number, to: number) => void;
     onRemove: (key: number) => void;
     onClearFailures: () => void;
@@ -187,7 +191,7 @@ interface AssetPanelProps {
 
 /** 素材面板（3A.7）：列表顺序就是影片播放顺序 */
 // eslint-disable-next-line @stylistic/max-len
-export const AssetPanel = function AssetPanel({media, unselectedKeys, urlFor, failures, describeFailure, busy, importing, mobile, sizeWarning, onAdd, onMove, onRemove, onClearFailures}: AssetPanelProps) {
+export const AssetPanel = function AssetPanel({media, unselectedKeys, urlFor, failures, describeFailure, busy, importing, mobile, sizeWarning, onAdd, onAddFolder, onAdopt, onMove, onRemove, onClearFailures}: AssetPanelProps) {
     const classes = useStyles();
     const {lang, t} = useI18n();
     const rowRefs = useRef(new Map<number, HTMLLIElement>());
@@ -255,6 +259,11 @@ export const AssetPanel = function AssetPanel({media, unselectedKeys, urlFor, fa
                     <AddIcon size={18} />
                     {t("assetAdd")}
                 </button>
+                {onAddFolder && (
+                    <button className={classes.add} disabled={busy || media.length >= GENERATOR_LIMITS.maxMedia} onClick={onAddFolder}>
+                        {t("assetAddFolder")}
+                    </button>
+                )}
             </div>
             <div className={classes.scroll}>
                 {sizeWarning && (
@@ -273,8 +282,11 @@ export const AssetPanel = function AssetPanel({media, unselectedKeys, urlFor, fa
                         <ul className={classes.list} role="list" aria-label={t("assetListLabel")} onDragOver={(event) => dragIndex !== null && event.preventDefault()} onDrop={onDropList}>
                             {media.map((item, index) => {
                                 const name = item.fileName;
+                                const held = item.adopted === false;
                                 const unselected = unselectedKeys.has(item.key);
-                                const detail = describeMedia(item, t, lang) + (unselected ? ` · ${t("assetUnselected")}` : "");
+                                const note = held ? t("assetNotAdopted") : unselected ? t("assetUnselected") : "";
+                                const described = describeMedia(item, t, lang);
+                                const detail = note === "" ? described : `${described} · ${note}`;
                                 const rowClass = [
                                     classes.row,
                                     insertAt === index ? classes.insertBefore : "",
@@ -330,11 +342,17 @@ export const AssetPanel = function AssetPanel({media, unselectedKeys, urlFor, fa
                                             <div className={classes.name} title={name}>
                                                 {name}
                                             </div>
-                                            <div className={classes.meta} title={detail}>
-                                                {detail}
+                                            <div className={classes.meta} title={described}>
+                                                {described}
                                             </div>
+                                            {note !== "" && <div className={classes.note}>{note}</div>}
                                         </div>
                                         <div className={classes.actions}>
+                                            {held && (
+                                                <button className={classes.add} disabled={busy} onClick={() => onAdopt(item.key)}>
+                                                    {t("assetAdopt")}
+                                                </button>
+                                            )}
                                             {mobile && (
                                                 <>
                                                     <button className={buttonClass} disabled={busy || index === 0} aria-label={t("mediaUpLabel", {name})} onClick={() => onMove(index, index - 1)}>
