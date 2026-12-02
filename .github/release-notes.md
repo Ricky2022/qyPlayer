@@ -1,3 +1,29 @@
+## 青云播放器 0.6.2 / qyPlayer 0.6.2
+
+### 中文
+
+0.6.2 是制作器的 P1：每页说明、配乐起点、封面选择、边写盘导出与新画面比例；包格式升到 0.5。同时提供 Linux 安装包，并提交 iOS 播放器工程基线（需 Mac 自行签名）。0.6.1 及更早的播放器打开 0.5 的包会提示版本不支持，需要升级。
+
+- 每页说明文字：制作时可为每页填写最多 40 字，播放器、预览和导出的 MP4 都会显示。
+- 配乐起点：可从曲子中间起播；预览、播放器、MP4 一致。
+- 封面选择：可把任意一页设为封面。
+- 导出：支持边编码边写盘，可选 1080p / 720p。
+- 画面比例：增加正方形 1:1 与横屏 4:3。
+- Linux：播放器与制作器提供 AppImage 与 `.deb`（x86_64）。
+- iOS：仓库含 Tauri 工程基线；本 Release **不含**已签名 IPA。
+
+### English
+
+0.6.2 is the creator P1 release: per-page captions, music start offset, cover choice, streamed MP4 export and new aspect ratios. The package format is now 0.5. Linux packages are included, and an iOS player project baseline is in the repo (sign it yourself on a Mac). Players from 0.6.1 and earlier ask you to upgrade when they open a 0.5 package.
+
+- Per-page captions: up to 40 characters per page; shown in the player, preview and exported MP4.
+- Music start: begin the track partway through; preview, player and MP4 match.
+- Cover: pick any page as the cover.
+- Export: write the MP4 while encoding; 1080p or 720p.
+- Aspect ratios: square 1:1 and landscape 4:3.
+- Linux: AppImage and `.deb` for player and creator (x86_64).
+- iOS: project baseline in the repo; this Release has **no** signed IPA.
+
 ## 青云播放器 0.6.1 / qyPlayer 0.6.1
 
 ### 中文
@@ -58,14 +84,18 @@
 
 | 文件 / File | 说明 / Description |
 | --- | --- |
-| `qyPlayer-0.6.1-Setup-x64.exe` | 播放器安装包，装好后双击 .qyp 文件即可播放 / Player installer |
-| `qyPlayer-0.6.1-x64-portable.zip` | 播放器免安装版，解压后运行 `qyPlayer.exe` / Player, portable |
-| `qyMaker-0.6.1-Setup-x64.exe` | 制作器安装包 / Creator installer |
-| `qyMaker-0.6.1-x64-portable.zip` | 制作器免安装版，解压后运行 `qyMaker.exe` / Creator, portable |
-| `qyPlayer-0.6.1-android-arm64.apk` | Android 播放器，Android 10 及以上、arm64 / Android player, Android 10+ on arm64 |
+| `qyPlayer-0.6.2-Setup-x64.exe` | 播放器安装包，装好后双击 .qyp 文件即可播放 / Player installer |
+| `qyPlayer-0.6.2-x64-portable.zip` | 播放器免安装版，解压后运行 `qyPlayer.exe` / Player, portable |
+| `qyMaker-0.6.2-Setup-x64.exe` | 制作器安装包 / Creator installer |
+| `qyMaker-0.6.2-x64-portable.zip` | 制作器免安装版，解压后运行 `qyMaker.exe` / Creator, portable |
+| `qyPlayer-0.6.2-x86_64.AppImage` | Linux 播放器 AppImage / Linux player AppImage |
+| `qyPlayer-0.6.2-amd64.deb` | Linux 播放器 deb / Linux player .deb |
+| `qyMaker-0.6.2-x86_64.AppImage` | Linux 制作器 AppImage / Linux creator AppImage |
+| `qyMaker-0.6.2-amd64.deb` | Linux 制作器 deb / Linux creator .deb |
+| `qyPlayer-0.6.2-android-arm64.apk` | Android 播放器，Android 10 及以上、arm64 / Android player, Android 10+ on arm64 |
 
-系统要求：Windows 10 / 11（64 位）；Android 10 及以上（arm64），系统的 Android System WebView 80 及以上。
-Requires Windows 10 / 11 (64-bit), or Android 10 and later on arm64 with Android System WebView 80 or later.
+系统要求：Windows 10 / 11（64 位）；Linux x86_64（需 WebKitGTK 4.1）；Android 10 及以上（arm64），系统的 Android System WebView 80 及以上。
+Requires Windows 10 / 11 (64-bit), Linux x86_64 with WebKitGTK 4.1, or Android 10 and later on arm64 with Android System WebView 80 or later.
 
 Android 首次安装要允许“安装未知来源应用”：在文件管理器里点开 APK，按提示在系统设置里为这个来源打开权限。
 On Android, the first install has to allow "install unknown apps": open the APK in your file manager and allow that source in the system settings when prompted.
