@@ -127,9 +127,11 @@ const SAMPLE_PACKAGES: readonly {
 interface AppProps {
     /** 开发用：启动时自动打开的包（如 ?demo） */
     initialSource?: () => Promise<Blob>;
+    /** 起始屏或正在播放。光影工作台据此显示或收起备案页脚，网页版不传。 */
+    onStageChange?: (stage: "home" | "playing") => void;
 }
 
-export const App = function App({initialSource}: AppProps) {
+export const App = function App({initialSource, onStageChange}: AppProps) {
     const classes = useStyles();
     const {t} = useI18n();
     const [controller, setController] = useState<PlaybackController | null>(null);
@@ -141,6 +143,10 @@ export const App = function App({initialSource}: AppProps) {
     const [dragging, setDragging] = useState(false);
     const [aboutOpen, setAboutOpen] = useState(false);
     const inputRef = useRef<HTMLInputElement>(null);
+
+    useEffect(() => {
+        onStageChange?.(controller ? "playing" : "home");
+    }, [controller, onStageChange]);
 
     const open = useCallback(async (source: Blob | ByteSource) => {
         setBusy(true);
