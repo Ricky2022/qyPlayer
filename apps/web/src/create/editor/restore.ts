@@ -167,6 +167,7 @@ export const restorePackage = async function restorePackage(opened: OpenedPackag
             look: KNOWN_LOOKS.find((look) => look === manifest.look) ?? "original",
             musicVolume: manifest.bgm?.volume ?? 1,
             musicStart: manifest.bgm?.start ?? 0,
+            fitMusic: false,
             videoVolume: videoVolumeOf(manifest),
             // 旧包没有 duck：按新影片的默认打开压低；写过 duck 的包按它是否小于 1
             duckMusic: manifest.bgm?.duck === undefined ? true : manifest.bgm.duck < 1,

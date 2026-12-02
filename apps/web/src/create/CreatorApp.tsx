@@ -3,7 +3,7 @@ import {createUseStyles} from "react-jss";
 import {GENERATOR_LIMITS, TEMPLATES, cellAspect, defaultAspectRatio, layoutFrames} from "@qyplayer/core";
 import {PACKAGE_LIMITS, openPackage, writePackage} from "@qyplayer/qyp";
 import {AboutDialog} from "../AboutDialog";
-import {isDesktop, saveBlob} from "../desktop";
+import {isDesktop, pickFolderFiles, saveBlob} from "../desktop";
 import {LANG_NAMES, otherLang, useI18n, type MessageKey} from "../i18n";
 import {describeError} from "../messages";
 import {LanguageSwitch} from "../ui/LanguageSwitch";
@@ -19,6 +19,9 @@ import {useDraftAutosave} from "./draft/useDraftAutosave";
 import {ConfirmDialog, ExportOptionsDialog, MessageDialog, ProgressDialog} from "./Dialogs";
 import {openExportDestination} from "./export/destination";
 import {MOBILE_MAX_BYTES, exceedsMobileLimit, mobileSizeLevel} from "./environment";
+import {applyBurst} from "./burst";
+import {thumbnailPixels} from "./burstThumb";
+import {canPickDirectory, filesFromDataTransfer} from "./folderFiles";
 import {classifyDrop} from "./editor/drop";
 import {editorMediaFromImport} from "./editor/fromImport";
 import type {PlaybackController} from "../player/PlaybackController";
@@ -46,8 +49,10 @@ import {
     removeMedia,
     resetEditor,
     resetPages,
+    setAdopted,
     setAspect,
     selectedMedia,
+    setFitMusic,
     setLength,
     setDuckMusic,
     setLook,
@@ -262,6 +267,7 @@ export const CreatorApp = function CreatorApp() {
     const [, bumpTitle] = useState(0);
 
     const mediaInput = useRef<HTMLInputElement>(null);
+    const folderInput = useRef<HTMLInputElement>(null);
     const musicInput = useRef<HTMLInputElement>(null);
     const qypInput = useRef<HTMLInputElement>(null);
     const dragDepth = useRef(0);
@@ -397,7 +403,7 @@ export const CreatorApp = function CreatorApp() {
             setImporting({done: index + 1, total: files.length});
         }
         // 只对这一批按拍摄时间排序后接在末尾，已有的手动顺序不动
-        const sortedBatch = sortByCapturedAt(added, (m) => m);
+        const sortedBatch = await applyBurst(sortByCapturedAt(added, (m) => m), thumbnailPixels);
         if (sortedBatch.length > 0) {
             apply((state) => syncDefaultTitle(state, addMedia(state, sortedBatch).state, t("defaultTitleWord")));
             announce(t("statusAdded", {count: sortedBatch.length}));
@@ -711,24 +717,27 @@ export const CreatorApp = function CreatorApp() {
         if (busy || modalOpen) {
             return;
         }
-        const action = classifyDrop([...event.dataTransfer.files]);
-        switch (action.kind) {
-            case "open":
-                // eslint-disable-next-line no-void
-                guardDirty(() => void openFile(action.file));
-                break;
-            case "add":
-                if (action.ignoredQyp) {
-                    setNotice(t("noticeIgnoredQyp"));
-                }
-                void addFiles(action.files);
-                break;
-            case "multiple-qyp":
-                setNotice(t("noticeMultipleQyp"));
-                break;
-            case "none":
-                break;
-        }
+        const transfer = event.dataTransfer;
+        void (async () => {
+            const action = classifyDrop(await filesFromDataTransfer(transfer));
+            switch (action.kind) {
+                case "open":
+                    // eslint-disable-next-line no-void
+                    guardDirty(() => void openFile(action.file));
+                    break;
+                case "add":
+                    if (action.ignoredQyp) {
+                        setNotice(t("noticeIgnoredQyp"));
+                    }
+                    void addFiles(action.files);
+                    break;
+                case "multiple-qyp":
+                    setNotice(t("noticeMultipleQyp"));
+                    break;
+                case "none":
+                    break;
+            }
+        })();
     };
 
     const hasFiles = (event: DragEvent): boolean => [...event.dataTransfer.types].includes("Files");
@@ -761,12 +770,23 @@ export const CreatorApp = function CreatorApp() {
     const originalTotal = doc.media.reduce((sum, m) => sum + (m.originalBytes ?? m.blob.size), 0);
 
     // 单页编辑：当前的页编排（手动编排，或自动编排的结果）、选中的页、页面条和“本页”面板
-    const {pages: manualPages, media: allMedia, length: lengthChoice, aspect: aspectChoice, templateId, seed, transition} = doc;
+    const {
+        pages: manualPages,
+        media: allMedia,
+        length: lengthChoice,
+        aspect: aspectChoice,
+        templateId,
+        seed,
+        transition,
+        fitMusic,
+        music,
+        musicStart,
+    } = doc;
     const pagePlan = useMemo(() => {
         if (manualPages) {
             return manualPages;
         }
-        const media = selectedMedia({media: allMedia, length: lengthChoice});
+        const media = selectedMedia({media: allMedia, length: lengthChoice, fitMusic, music, musicStart});
         if (media.length === 0) {
             return [];
         }
@@ -775,7 +795,7 @@ export const CreatorApp = function CreatorApp() {
         } catch {
             return [];
         }
-    }, [manualPages, allMedia, lengthChoice, aspectChoice, templateId, seed, transition]);
+    }, [manualPages, allMedia, lengthChoice, aspectChoice, templateId, seed, transition, fitMusic, music, musicStart]);
     const selected = selectedPage === null || pagePlan.length === 0 ? null : Math.min(selectedPage, pagePlan.length - 1);
     const mediaByKey = new Map(doc.media.map((m) => [m.key, m]));
     const pageContext: PageContext = {isVideo: (key) => mediaByKey.get(key)?.type === "video"};
@@ -805,6 +825,21 @@ export const CreatorApp = function CreatorApp() {
         }
     };
 
+    const folderPick = canPickDirectory() || isDesktop();
+    const addFolder = (): void => {
+        if (isDesktop()) {
+            void (async () => {
+                const files = await pickFolderFiles();
+                if (files !== null) {
+                    await addFiles(files);
+                    return;
+                }
+                folderInput.current?.click();
+            })();
+            return;
+        }
+        folderInput.current?.click();
+    };
     const assets = (
         <AssetPanel
             media={doc.media}
@@ -817,14 +852,22 @@ export const CreatorApp = function CreatorApp() {
             mobile={!desktopLayout}
             sizeWarning={transcodeSetting.mobile && mobileSizeLevel(originalTotal) === "warn"}
             onAdd={() => run("addMedia")}
+            {...folderPick && {onAddFolder: addFolder}}
+            onAdopt={(key) => applyFilm((state) => setAdopted(state, key, true))}
             onMove={(from, to) => applyFilm((state) => moveMedia(state, from, to))}
             onRemove={(key) => apply((state) => syncDefaultTitle(state, removeMedia(state, key), t("defaultTitleWord")))}
             onClearFailures={() => setFailures([])}
         />
     );
-    const emptyState = (messageOnly: boolean) =>
-        <EmptyState messageOnly={messageOnly} disabled={busy} onAdd={() => run("addMedia")} onOpen={() => run("open")} />
-  ;
+    const emptyState = (messageOnly: boolean) => (
+        <EmptyState
+            messageOnly={messageOnly}
+            disabled={busy}
+            onAdd={() => run("addMedia")}
+            {...folderPick && {onAddFolder: addFolder}}
+            onOpen={() => run("open")}
+        />
+    );
     const assetTypes = new Map(result?.manifest.assets.map((a) => [a.id, a.type]));
     const stripPages: StripPage[] = (result?.manifest.pages ?? []).map((page) => ({
         duration: page.duration,
@@ -891,7 +934,8 @@ export const CreatorApp = function CreatorApp() {
             onTransition={(transition) => apply((state) => setTransition(state, transition))}
             onLook={(look) => apply((state) => setLook(state, look))}
             onLength={(length) => applyFilm((state) => setLength(state, length))}
-            onMusic={(music) => apply((state) => setMusic(state, music))}
+            onFitMusic={(fit) => applyFilm((state) => setFitMusic(state, fit))}
+            onMusic={(musicChoice) => apply((state) => setMusic(state, musicChoice))}
             onMusicVolume={(volume, at) => apply((state) => setMusicVolume(state, volume, at))}
             onMusicStart={(seconds, at, duration) => apply((state) => setMusicStart(state, seconds, at, duration))}
             onVideoVolume={(volume, at) => apply((state) => setVideoVolume(state, volume, at))}
@@ -1038,6 +1082,21 @@ export const CreatorApp = function CreatorApp() {
                 multiple
                 hidden
                 accept="image/*,.heic,.heif,.mp4,.m4v,video/mp4"
+                onChange={(event) => {
+                    const files = [...event.target.files ?? []];
+                    event.target.value = "";
+                    void addFiles(files);
+                }}
+            />
+            <input
+                ref={(element) => {
+                    folderInput.current = element;
+                    // webkitdirectory 不在标准类型里；支持的浏览器靠这个属性选文件夹，不支持的浏览器这个按钮不会出现
+                    element?.setAttribute("webkitdirectory", "");
+                }}
+                type="file"
+                multiple
+                hidden
                 onChange={(event) => {
                     const files = [...event.target.files ?? []];
                     event.target.value = "";

@@ -63,6 +63,8 @@ export interface BuildOptions {
     duck?: number;
     /** 配乐起点（秒），写进 bgm.start；缺省 0 */
     musicStart?: number;
+    /** 让整片时长对齐到这个秒数。缺省时仍按模板节奏 */
+    fitSeconds?: number;
     /** 封面页下标（0 起），写进 generator.coverPageIndex；缺省不写（第 0 页） */
     coverPageIndex?: number | null;
     /** 缺省时用生成器的默认标题。空字符串写进清单，并且不画片头 */
@@ -199,6 +201,7 @@ export const planPackage = function planPackage(options: BuildOptions): {
         ...options.defaultTitleWord && {defaultTitleWord: options.defaultTitleWord},
         ...music && {music},
         ...options.videoVolume !== undefined && {videoVolume: options.videoVolume},
+        ...options.fitSeconds !== undefined && options.fitSeconds > 0 && {fitSeconds: options.fitSeconds},
         generator: {name: "qyPlayer web", version: APP_VERSION},
     });
     // 手动编排写进 generator.plan（私有数据，播放器不读），重新打开时据此还原

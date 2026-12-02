@@ -7,3 +7,4 @@ export * from "./framing";
 export * from "./timeline";
 export * from "./validate";
 export * from "./generator";
+export * from "./burst";

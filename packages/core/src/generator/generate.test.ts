@@ -434,6 +434,28 @@ describe("F-GEN-06 pacing (PRD 6.3.1)", () => {
         expect(m.assets.find((a) => a.id === "a001")).toMatchObject({type: "audio", title: "Track", license: "CC0-1.0", duration: 90});
     });
 
+    it("对齐到 2 分 10 秒时，整片落在 2:08 到 2:12，配乐写进清单且不循环", () => {
+        const m = gen({media: landscapePhotos(40), seed: 5, fitSeconds: 130, music: music(130)});
+        expect(m.duration).toBeGreaterThanOrEqual(128);
+        expect(m.duration).toBeLessThanOrEqual(132);
+        expect(m.bgm).toMatchObject({assetId: "a001", loop: false, start: 0});
+        expect(m.assets.some((asset) => asset.type === "audio" && asset.duration === 130)).toBe(true);
+        expectValid(m);
+    });
+
+    it("跟曲时可以短于 0.7 倍基准，关掉时仍夹在 0.7", () => {
+        const media = landscapePhotos(14);
+        const baseline = gen({media, seed: 5});
+        const target = baseline.duration * 0.4;
+        const fitted = gen({media, seed: 5, fitSeconds: target, music: music(target)});
+        expect(Math.abs(fitted.duration - target)).toBeLessThan(0.05);
+        expect(fitted.duration).toBeLessThan(baseline.duration * GENERATOR_LIMITS.minScale);
+        expect(fitted.bgm!.loop).toBe(false);
+        const clamped = gen({media, seed: 5, music: music(target)});
+        expect(clamped.duration).toBeGreaterThan(fitted.duration);
+        expect(clamped.bgm!.loop).toBe(true);
+    });
+
     it("shrinks the fades for a very short film", () => {
         const m = gen({media: [photo("a", 100, 100, at(0))], music: music(10)});
         expect(m.bgm!.fadeIn! + m.bgm!.fadeOut!).toBeLessThanOrEqual(m.duration + 1e-9);

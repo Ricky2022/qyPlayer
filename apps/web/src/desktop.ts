@@ -124,3 +124,30 @@ export const finishExportMp4 = async function finishExportMp4(): Promise<void> {
 export const abortExportMp4 = async function abortExportMp4(): Promise<void> {
     await invoke("abort_export_mp4");
 };
+
+/**
+ * 桌面制作器：弹出系统文件夹对话框，读出其中（含子文件夹）的文件。
+ * 用户取消时返回空数组。当前壳没有这个命令时返回 null，调用方可以改用网页的文件夹选择。
+ */
+export const pickFolderFiles = async function pickFolderFiles(): Promise<File[] | null> {
+    if (!isDesktop()) {
+        return null;
+    }
+    try {
+        const rows = await invoke<[string, number][]>("pick_media_folder");
+        const files: File[] = [];
+        for (const [name, modified] of rows) {
+            const baseName = name.split("/").pop();
+            const base = baseName !== undefined && baseName !== "" ? baseName : name;
+            try {
+                const bytes = await invoke<ArrayBuffer>("read_folder_file", {path: name});
+                files.push(new File([bytes], base, {lastModified: modified}));
+            } catch {
+                files.push(new File([], base, {lastModified: modified}));
+            }
+        }
+        return files;
+    } catch {
+        return null;
+    }
+};

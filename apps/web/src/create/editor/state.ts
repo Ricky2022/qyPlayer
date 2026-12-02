@@ -1,8 +1,8 @@
 // 制作器的编辑状态：素材列表、设置、撤销重做和“有未保存更改”的判断。
 // 全部是纯函数：每个操作接收旧状态、返回新状态；没有变化时返回同一个对象（不产生历史）。规则见 docs/dev-0.3.0.md 3A.11。
-import {GENERATOR_LIMITS, selectByLength, type AspectRatio, type LengthChoice, type Look, type TransitionChoice} from "@qyplayer/core";
+import {GENERATOR_LIMITS, selectByLength, trimToMusic, type AspectRatio, type LengthChoice, type Look, type TransitionChoice} from "@qyplayer/core";
 import type {MediaEntry, MusicEntry} from "../buildPackage";
-import {DEFAULT_BUILTIN_TRACK_ID} from "../builtinMusicInfo";
+import {DEFAULT_BUILTIN_TRACK_ID, findBuiltinTrack} from "../builtinMusicInfo";
 import {moveItem, sortByCapturedAt} from "../files";
 import {applyTransitionToAll, autoPages, followPageOrder, reconcilePages, type EditorPage, type PageContext, type PlanningInput} from "./pages";
 
@@ -21,6 +21,11 @@ export interface EditorMedia extends MediaEntry {
     key: number;
     /** 为真表示 blob 已是最终文件，保存时不再转码（从包还原出来的素材） */
     final: boolean;
+    /**
+     * 连拍里没被默认留下的为 false。缺省表示采用。
+     * 用户可以改回采用。不删除文件，只是不放进成片。
+     */
+    adopted?: boolean;
 }
 
 export type EditorMediaInput = Omit<EditorMedia, "key">;
@@ -63,6 +68,8 @@ export interface EditorDoc {
     musicVolume: number;
     /** 配乐起点（秒）。没选配乐时保留，选回来仍是这个值 */
     musicStart: number;
+    /** 为真时，整片时长对齐当前这首歌从起点到结束的长度。不写进包格式 */
+    fitMusic: boolean;
     /** 整片的视频原声音量，0 到 1 */
     videoVolume: number;
     /** 视频有声音时把配乐压到 DUCKED_MUSIC_GAIN */
@@ -121,6 +128,7 @@ const initialDoc = function initialDoc(seed: number, templateId: string): Editor
         music: {kind: "builtin", trackId: DEFAULT_BUILTIN_TRACK_ID},
         musicVolume: 1,
         musicStart: 0,
+        fitMusic: false,
         videoVolume: 1,
         duckMusic: true,
         seed,
@@ -220,10 +228,34 @@ const commit = function commit(state: EditorState, doc: EditorDoc, titleAt: numb
     };
 };
 
-/** 入选的素材 + 影响编排的设置，单页编辑用它算自动编排和对齐 */
-export const selectedMedia = function selectedMedia(doc: Pick<EditorDoc, "media" | "length">): EditorMedia[] {
-    const keep = new Set(selectByLength(doc.media, doc.length));
-    return doc.media.filter((_, index) => keep.has(index));
+/** 当前这首歌从起点到结束还剩多少秒。没打开跟曲、或没有配乐时是 null */
+export const musicPlayableSeconds = function musicPlayableSeconds(doc: Partial<Pick<EditorDoc, "fitMusic" | "music" | "musicStart">>): number | null {
+    if (doc.fitMusic !== true || doc.music === undefined || doc.music.kind === "none") {
+        return null;
+    }
+    const duration = doc.music.kind === "custom" ? doc.music.entry.duration : findBuiltinTrack(doc.music.trackId)?.duration;
+    if (duration === undefined || !(duration > 0)) {
+        return null;
+    }
+    const playable = duration - Math.max(0, doc.musicStart ?? 0);
+    return playable > 0 ? playable : null;
+};
+
+/** 入选的素材。连拍未采用的不参与。大约 N 分钟时没有拍摄时间的排在最后。跟曲时再按歌曲能撑住的长度少留几张 */
+export const selectedMedia = function selectedMedia(doc: Pick<EditorDoc, "media" | "length"> & Partial<Pick<EditorDoc, "fitMusic" | "music" | "musicStart">>): EditorMedia[] {
+    const pool = doc.media.filter((item) => item.adopted !== false);
+    const indexes = selectByLength(pool.map((item) => ({
+        capturedAt: item.capturedAt,
+        bytes: item.originalBytes ?? item.blob.size,
+        type: item.type,
+        duration: item.duration,
+    })), doc.length);
+    let chosen = indexes.map((index) => pool[index]!);
+    const playable = musicPlayableSeconds(doc);
+    if (playable !== null) {
+        chosen = trimToMusic(chosen, playable);
+    }
+    return chosen;
 };
 const planningInputOf = function planningInputOf(doc: EditorDoc): PlanningInput {
     return {...doc, media: selectedMedia(doc)};
@@ -315,6 +347,27 @@ export const setLength = function setLength(state: EditorState, length: LengthCh
     return doc.length === length ? state : commit(state, {...doc, length, pages: null});
 };
 
+/** 把连拍里未采用的一张改回采用，或再标成不采用。改的是谁入选，所以清掉手动编排 */
+export const setAdopted = function setAdopted(state: EditorState, key: number, adopted: boolean): EditorState {
+    const doc = state.present.doc;
+    const index = doc.media.findIndex((item) => item.key === key);
+    if (index < 0) {
+        return state;
+    }
+    const item = doc.media[index]!;
+    if ((item.adopted !== false) === adopted) {
+        return state;
+    }
+    const media = doc.media.map((entry, i) => i === index ? {...entry, adopted} : entry);
+    return commit(state, {...doc, media, pages: null});
+};
+
+/** 打开或关掉“让影片跟这首歌走完”。页的时长要重算，所以清掉手动编排 */
+export const setFitMusic = function setFitMusic(state: EditorState, fitMusic: boolean): EditorState {
+    const doc = state.present.doc;
+    return doc.fitMusic === fitMusic ? state : commit(state, {...doc, fitMusic, pages: null});
+};
+
 export const setLook = function setLook(state: EditorState, look: LookSetting): EditorState {
     const doc = state.present.doc;
     return doc.look === look ? state : commit(state, {...doc, look});
@@ -335,7 +388,7 @@ const sameMusic = function sameMusic(a: MusicChoice, b: MusicChoice): boolean {
 
 export const setMusic = function setMusic(state: EditorState, music: MusicChoice): EditorState {
     const doc = state.present.doc;
-    return sameMusic(doc.music, music) ? state : commit(state, {...doc, music});
+    return sameMusic(doc.music, music) ? state : commit(state, {...doc, music, ...doc.fitMusic ? {pages: null} : {}});
 };
 
 const unitVolume = (value: number): number => Math.min(1, Math.max(0, value));
@@ -382,7 +435,7 @@ export const setMusicStart = function setMusicStart(state: EditorState, value: n
     if (doc.musicStart === next) {
         return state;
     }
-    const edited = {...doc, musicStart: next};
+    const edited = {...doc, musicStart: next, ...doc.fitMusic ? {pages: null} : {}};
     if (tweakMerges(state, "musicStart", at)) {
         return {...state, present: {id: state.present.id, doc: edited}, lastTitleAt: null, lastTweak: {key: "musicStart", at}};
     }

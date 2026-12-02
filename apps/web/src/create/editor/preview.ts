@@ -3,7 +3,7 @@ import type {Manifest} from "@qyplayer/core";
 import {QypError, type OpenedPackage} from "@qyplayer/qyp";
 import {planPackageWithTitle, type BlobFile, type BuildOptions, type MusicEntry, type RenderTitleImage} from "../buildPackage";
 import {pagesToPlan} from "./pages";
-import {DUCKED_MUSIC_GAIN, selectedMedia, type EditorDoc} from "./state";
+import {DUCKED_MUSIC_GAIN, musicPlayableSeconds, selectedMedia, type EditorDoc} from "./state";
 
 export interface PreviewOptions {
     /** 已读出的配乐文件；内置曲目由调用方先加载好再传入 */
@@ -48,6 +48,7 @@ export const memoryPackage = function memoryPackage(manifest: Manifest, files: r
 /** 编辑内容对应的生成选项（不含配乐和默认标题的词，由调用方按需补上）。预览、保存、导出共用，保证三者一致 */
 export const buildOptionsOf = function buildOptionsOf(doc: EditorDoc): BuildOptions {
     const media = selectedMedia(doc);
+    const fitSeconds = musicPlayableSeconds(doc);
     return {
         media,
         ...doc.pages && {pages: pagesToPlan(doc.pages, media.map((m) => m.key))},
@@ -61,6 +62,7 @@ export const buildOptionsOf = function buildOptionsOf(doc: EditorDoc): BuildOpti
         videoVolume: doc.videoVolume,
         musicVolume: doc.musicVolume,
         musicStart: doc.musicStart,
+        ...fitSeconds !== null && {fitSeconds},
         duck: doc.duckMusic ? DUCKED_MUSIC_GAIN : 1,
         coverPageIndex: doc.coverPageIndex,
     };

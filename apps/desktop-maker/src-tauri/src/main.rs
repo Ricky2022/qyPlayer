@@ -3,10 +3,10 @@
 
 use std::fs::File;
 use std::io::{Seek, SeekFrom, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use tauri::ipc::{InvokeBody, Request};
+use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::Manager;
 use tauri_plugin_dialog::DialogExt;
 
@@ -19,6 +19,8 @@ struct ExportSession {
 
 struct MakerState {
     export: Mutex<Option<ExportSession>>,
+    /// 最近一次选中的文件夹。读文件只允许落在这个目录里
+    folder: Mutex<Option<PathBuf>>,
 }
 
 fn part_path_for(target: &std::path::Path) -> Result<PathBuf, String> {
@@ -152,6 +154,83 @@ async fn finish_export_mp4(app: tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+fn collect_folder(root: &Path, out: &mut Vec<(String, u64)>) -> Result<(), String> {
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let entries = std::fs::read_dir(&dir).map_err(|error| format!("无法读取文件夹：{error}"))?;
+        for entry in entries {
+            let entry = entry.map_err(|error| format!("无法读取文件夹：{error}"))?;
+            let path = entry.path();
+            let kind = entry.file_type().map_err(|error| format!("无法读取文件夹：{error}"))?;
+            if kind.is_dir() {
+                stack.push(path);
+                continue;
+            }
+            if !kind.is_file() {
+                continue;
+            }
+            let relative = path.strip_prefix(root).map_err(|_| "路径超出所选文件夹".to_string())?;
+            let text = relative.to_string_lossy().replace('\\', "/");
+            if text.is_empty() || text.contains('\0') {
+                continue;
+            }
+            let modified_ms = entry
+                .metadata()
+                .ok()
+                .and_then(|meta| meta.modified().ok())
+                .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|duration| duration.as_millis() as u64)
+                .unwrap_or(0);
+            out.push((text, modified_ms));
+        }
+    }
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    Ok(())
+}
+
+fn resolve_inside(root: &Path, relative: &str) -> Result<PathBuf, String> {
+    if relative.is_empty() || relative.contains('\0') || relative.starts_with('/') || relative.starts_with('\\') {
+        return Err("路径无效".into());
+    }
+    let root = root.canonicalize().map_err(|error| format!("无法读取文件夹：{error}"))?;
+    let candidate = root.join(relative);
+    let file = candidate.canonicalize().map_err(|error| format!("无法读取文件：{error}"))?;
+    if !file.starts_with(&root) {
+        return Err("路径超出所选文件夹".into());
+    }
+    Ok(file)
+}
+
+/// 弹出系统文件夹对话框，返回其中每个文件的相对路径和修改时间（毫秒）。用户取消时返回空列表。
+#[tauri::command]
+async fn pick_media_folder(app: tauri::AppHandle) -> Result<Vec<(String, u64)>, String> {
+    let picked = app.dialog().file().blocking_pick_folder();
+    let Some(file) = picked else {
+        return Ok(Vec::new());
+    };
+    let root = file.into_path().map_err(|error| error.to_string())?;
+    let root = root.canonicalize().map_err(|error| format!("无法读取文件夹：{error}"))?;
+    let mut names = Vec::new();
+    collect_folder(&root, &mut names)?;
+    let state = app.state::<MakerState>();
+    let mut guard = state.folder.lock().map_err(|_| "文件夹状态被占用".to_string())?;
+    *guard = Some(root);
+    Ok(names)
+}
+
+/// 读取最近一次所选文件夹里的一个文件。路径必须落在该文件夹内。
+#[tauri::command]
+async fn read_folder_file(app: tauri::AppHandle, path: String) -> Result<Response, String> {
+    let state = app.state::<MakerState>();
+    let root = {
+        let guard = state.folder.lock().map_err(|_| "文件夹状态被占用".to_string())?;
+        guard.clone().ok_or_else(|| "还没有选择文件夹".to_string())?
+    };
+    let full = resolve_inside(&root, &path)?;
+    let bytes = std::fs::read(&full).map_err(|error| format!("无法读取文件：{error}"))?;
+    Ok(Response::new(bytes))
+}
+
 /// 导出取消或失败：关闭并删除 `.part`
 #[tauri::command]
 async fn abort_export_mp4(app: tauri::AppHandle) -> Result<(), String> {
@@ -166,6 +245,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .manage(MakerState {
             export: Mutex::new(None),
+            folder: Mutex::new(None),
         })
         .invoke_handler(tauri::generate_handler![
             save_file,
@@ -173,6 +253,8 @@ fn main() {
             write_export_mp4,
             finish_export_mp4,
             abort_export_mp4,
+            pick_media_folder,
+            read_folder_file,
             qy_desktop_common::commands::set_title,
             qy_desktop_common::commands::open_url
         ])
