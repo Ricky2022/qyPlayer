@@ -2,7 +2,7 @@
 
 0.6.2 是制作器的下一版（P1），包格式升到 **0.5**。格式改动（P1-1、P1-2、P1-5）合并成一次升级，同一个版本发布；排序与规则见 [`editor-roadmap.md`](./editor-roadmap.md)。
 
-**本分支 / 本 PR 已落地 P1-1～P1-5、iOS 播放器工程基线，以及 Linux AppImage/.deb 打包与 CI。** 打 `v0.6.2` tag / 正式 GitHub Release、README 下载链接改版、iOS 签名 CI 留给后续切片；**不**打 tag、**不**改 README 下载链接。
+**0.6.2 功能与 Linux/CI 已合入 `main`；本切片做正式发版：** 更新 README / release-notes 下载表，打 `v0.6.2` tag，由 Actions 发布 GitHub Release。iOS 签名 CI 仍留给后续。
 
 ## 1. 本版范围总览
 
@@ -16,10 +16,10 @@
 | iOS 播放器 | **做** | Tauri 2 `gen/apple` 基线 + 配置；真机构建须在 Mac |
 | Linux 包（AppImage、.deb） | **做** | 播放器与制作器；本地 `bundle:linux` + CI |
 | GitHub Actions（Linux） | **做** | `release.yml` 增加 linux job；保留 Windows + Android；`workflow_dispatch` 可出附件 |
-| GitHub Release / tag | 后做 | 打 `v0.6.2`、挂产物、改 README 下载表 |
+| GitHub Release / tag | **做** | 打 `v0.6.2`、挂产物、改 README / release-notes 下载表 |
 | iOS 签名 CI | 后做 | macos runner + Apple Developer 材料 |
 
-版本号 0.6.2。应用内版本已 bump；**README 下载链接仍指向 v0.6.1**，本切片不打 `v0.6.2` tag、不开正式 GitHub Release。
+版本号 0.6.2。README 下载链接指向 **v0.6.2**（含 Windows / Linux / Android）。
 
 ## 2. 包格式 0.5
 
@@ -275,11 +275,10 @@ pnpm --filter @qyplayer/desktop-maker bundle:linux
 - **`windows`**、**`android`** 行为保持；`publish` 在推 `v*` tag 时额外下载 `linux-apps` 一并挂 Release（本切片仍不打 tag）。
 - **不**在本切片加 macos iOS 签名 job。
 
-## 10. 后续切片（Release / tag）
+## 10. 发版与后续
 
-- 打 `v0.6.2`、走正式 GitHub Release（含 Linux 产物写入 release-notes / README 下载表）。
-- iOS 签名与 macos-runner CI（见 §8.3 / §8.4）。
-- 合并 `main`（本 PR 在发布前不合并）。
+- **本切片**：更新 README / `.github/release-notes.md` 下载表（含 Linux），打 `v0.6.2`，Actions 发布 Release。
+- **仍后做**：iOS 签名与 macos-runner CI（见 §8.3 / §8.4）。
 
 ## 11. 验收
 

@@ -20,6 +20,10 @@ const assetNames = function assetNames(version: string): string[] {
         `qyPlayer-${version}-x64-portable.zip`,
         `qyMaker-${version}-Setup-x64.exe`,
         `qyMaker-${version}-x64-portable.zip`,
+        `qyPlayer-${version}-x86_64.AppImage`,
+        `qyPlayer-${version}-amd64.deb`,
+        `qyMaker-${version}-x86_64.AppImage`,
+        `qyMaker-${version}-amd64.deb`,
         `qyPlayer-${version}-android-arm64.apk`,
     ];
 };
@@ -28,7 +32,7 @@ const versionsIn = function versionsIn(text: string): string[] {
     return [...text.matchAll(ASSET_PATTERN)].map((m) => m[1] as string);
 };
 
-/** README「当前版本」链接上的版本；发版前下载表可暂时落后于应用 VERSION（见 docs/dev-0.6.2.md） */
+/** README「当前版本」链接上的版本 */
 const publishedDownloadVersion = function publishedDownloadVersion(): string {
     const match = /releases\/tag\/v(\d+\.\d+\.\d+)/.exec(read("README.md"));
     return match?.[1] ?? VERSION;
@@ -50,7 +54,7 @@ describe("版本号", () => {
 
 describe("README 的下载表格", () => {
     for (const file of ["README.md", "README.en.md"]) {
-        it(`${file}：五个下载链接带已发布版本，且没有“最新版”链接`, () => {
+        it(`${file}：下载链接带已发布版本，且没有“最新版”链接`, () => {
             const published = publishedDownloadVersion();
             const text = read(file);
             for (const name of assetNames(published)) {
@@ -70,7 +74,7 @@ describe("发布说明", () => {
     const notes = read(".github/release-notes.md");
     const published = publishedDownloadVersion();
 
-    it("文件表格含五个带已发布版本的文件名", () => {
+    it("文件表格含带已发布版本的文件名", () => {
         for (const name of assetNames(published)) {
             expect(notes, name).toContain(`\`${name}\``);
         }
