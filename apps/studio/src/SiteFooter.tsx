@@ -1,6 +1,6 @@
 import type {ReactElement} from "react";
 import {createUseStyles} from "react-jss";
-import {ICP_NUMBER, ICP_URL} from "./filing";
+import {FEEDBACK_URL, ICP_NUMBER, ICP_URL} from "./filing";
 
 const useStyles = createUseStyles({
     bar: {
@@ -37,6 +37,7 @@ export const SiteFooter = function SiteFooter({tone = "paper"}: SiteFooterProps)
     return (
         <footer className={`${classes.bar} ${tone === "ink" ? classes.ink : classes.paper}`}>
             <a className={classes.link} href="./index.html">光影工作台</a>
+            <a className={classes.link} href={FEEDBACK_URL}>反馈</a>
             <a className={classes.link} href={ICP_URL} target="_blank" rel="noreferrer">{ICP_NUMBER}</a>
         </footer>
     );
