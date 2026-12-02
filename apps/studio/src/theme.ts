@@ -1,0 +1,18 @@
+export const theme = {
+    bg: "#f4f1ea",
+    panel: "#fffdf8",
+    panelMuted: "#ebe6dc",
+    ink: "#242424",
+    inkSoft: "#64615b",
+    inkMuted: "#8a867d",
+    line: "#ded8cc",
+    lineStrong: "#c9c0b1",
+    accent: "#bf6a4a",
+    accentSoft: "#f4e2da",
+    white: "#ffffff",
+    radius: 8,
+    shadow: "0 18px 48px rgba(55, 48, 38, 0.1)",
+    font: "Inter, \"Noto Sans SC\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif",
+    display: "\"Playfair Display\", \"Noto Serif SC\", serif",
+    caption: "\"Cormorant Garamond\", \"Noto Serif SC\", serif",
+} as const;
