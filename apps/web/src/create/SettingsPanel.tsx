@@ -117,11 +117,13 @@ interface SettingsPanelProps {
     onDuckMusic: (duck: boolean) => void;
     onPickMusic: () => void;
     onReroll: () => void;
+    /** 给还没有说明的页填上拍摄日期 */
+    onFillCaptions: () => void;
 }
 
 /** 设置面板（3A.9）：标题、比例、模板、转场、配乐、换一版 */
 // eslint-disable-next-line @stylistic/max-len
-export const SettingsPanel = function SettingsPanel({doc, resolvedAspect, disabled, hasVideoSound, customMusic, placeholderTitle, transcode, onTranscode, onTitle, onSubtitle, onShowTitle, onAspect, onAppearance, onTemplate, onTransition, onLook, onLength, onFitMusic, onMusic, onMusicVolume, onMusicStart, onVideoVolume, onDuckMusic, onPickMusic, onReroll}: SettingsPanelProps) {
+export const SettingsPanel = function SettingsPanel({doc, resolvedAspect, disabled, hasVideoSound, customMusic, placeholderTitle, transcode, onTranscode, onTitle, onSubtitle, onShowTitle, onAspect, onAppearance, onTemplate, onTransition, onLook, onLength, onFitMusic, onMusic, onMusicVolume, onMusicStart, onVideoVolume, onDuckMusic, onPickMusic, onReroll, onFillCaptions}: SettingsPanelProps) {
     const classes = useStyles();
     const {lang, t} = useI18n();
     const ratioName = resolvedAspect === "16:9"
@@ -215,6 +217,14 @@ export const SettingsPanel = function SettingsPanel({doc, resolvedAspect, disabl
                     {t("makerShowTitle")}
                 </label>
             </div>
+
+            <fieldset className={classes.section}>
+                <legend className={classes.legend}>{t("makerFillCaptions")}</legend>
+                <p className={classes.hint}>{t("makerFillCaptionsHint")}</p>
+                <button className={classes.button} disabled={disabled} onClick={onFillCaptions}>
+                    {t("makerFillCaptions")}
+                </button>
+            </fieldset>
 
             <fieldset className={classes.section}>
                 <legend className={classes.legend}>{t("makerAspect")}</legend>

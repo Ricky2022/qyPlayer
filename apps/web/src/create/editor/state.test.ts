@@ -9,6 +9,7 @@ import {
     canUndo,
     createEditor,
     currentDoc,
+    editPages,
     isDirty,
     loadEditor,
     markSaved,
@@ -26,6 +27,7 @@ import {
     maxMusicStart,
     setAdopted,
     setAppearance,
+    fillCaptionsFromCaptureDates,
     setCoverPageIndex,
     setFitMusic,
     setMusic,
@@ -153,6 +155,39 @@ describe("编辑状态：设置", () => {
             duckMusic: true,
             coverPageIndex: null,
         });
+    });
+
+    it("按拍摄日期一批填说明：空页写成 YYYY-MM-DD，已有文字的页不动，可撤销", () => {
+        // 验收：10 页里 8 页有拍摄日期、2 页已手写；执行后那 8 页变成日期、手写的 2 页不变
+        const inputs = Array.from({length: 10}, (_, i) =>
+            photo(`p${i}.jpg`, `2026-03-${String(i + 1).padStart(2, "0")}T10:00:00Z`));
+        let state = addMedia(fresh(), inputs).state;
+        // 模板可能拼页；这里固定成 10 个单图页，方便对齐验收人数
+        const singles = currentDoc(state).media.map((item, index) => ({
+            items: [{key: item.key, kenBurns: "in" as const}],
+            ...index === 0 && {caption: "手写甲"},
+            ...index === 1 && {caption: "手写乙"},
+        }));
+        state = editPages(state, () => singles);
+        expect(currentDoc(state).pages).toHaveLength(10);
+        const before = currentDoc(state).pages!.map((page) => page.caption);
+        expect(before[0]).toBe("手写甲");
+        expect(before[1]).toBe("手写乙");
+
+        const result = fillCaptionsFromCaptureDates(state);
+        expect(result.filled).toBe(8);
+        state = result.state;
+        const after = currentDoc(state).pages!;
+        expect(after[0]!.caption).toBe("手写甲");
+        expect(after[1]!.caption).toBe("手写乙");
+        for (let i = 2; i < 10; i++) {
+            expect(after[i]!.caption).toBe(`2026-03-${String(i + 1).padStart(2, "0")}`);
+        }
+
+        const undone = undo(state);
+        expect(currentDoc(undone).pages!.map((page) => page.caption)).toEqual(before);
+        expect(fillCaptionsFromCaptureDates(state).state).toBe(state);
+        expect(fillCaptionsFromCaptureDates(state).filled).toBe(0);
     });
 
     it("一套外观一步改模板、滤镜和内置曲；撤销一次三项都回去；自定义配乐不覆盖", () => {

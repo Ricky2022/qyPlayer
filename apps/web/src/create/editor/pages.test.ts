@@ -4,7 +4,9 @@ import {mediaInputOf, planPackage} from "../buildPackage";
 import {
     applyTransitionToAll,
     autoPages,
+    captureDateText,
     coversExactly,
+    fillCaptionsFromDates,
     followPageOrder,
     keysOf,
     mergeWithNext,
@@ -88,6 +90,37 @@ describe("编排与清单的转换", () => {
         delete withPages.manifest.generator!.plan;
         // id 与创建时间每次不同，其余必须一致
         expect({...withPages.manifest, id: "x", createdAt: "x"}).toEqual({...auto.manifest, id: "x", createdAt: "x"});
+    });
+});
+
+describe("按拍摄日期填说明（纯函数）", () => {
+    it("captureDateText 取 ISO 前 10 位；空或非法返回 undefined", () => {
+        expect(captureDateText("2026-03-15T08:30:00Z")).toBe("2026-03-15");
+        expect(captureDateText(undefined)).toBeUndefined();
+        expect(captureDateText("")).toBeUndefined();
+        expect(captureDateText("not-a-date")).toBeUndefined();
+    });
+
+    it("只给没有说明、且主要素材有拍摄时间的页填写；其余不动", () => {
+        const pages: EditorPage[] = [
+            {items: [{key: 1}], caption: "手写说明"},
+            {items: [{key: 2}]},
+            {items: [{key: 3}]},
+            {items: [{key: 4}, {key: 5}]},
+        ];
+        const times = new Map<number, string | undefined>([
+            [1, "2026-01-01T00:00:00Z"],
+            [2, "2026-02-02T12:00:00Z"],
+            [3, undefined],
+            [4, "2026-04-04T00:00:00Z"],
+            [5, "2026-05-05T00:00:00Z"],
+        ]);
+        const next = fillCaptionsFromDates(pages, (key) => times.get(key));
+        expect(next[0]!.caption).toBe("手写说明");
+        expect(next[1]!.caption).toBe("2026-02-02");
+        expect(next[2]).not.toHaveProperty("caption");
+        expect(next[3]!.caption).toBe("2026-04-04");
+        expect(fillCaptionsFromDates(next, (key) => times.get(key))).toBe(next);
     });
 });
 

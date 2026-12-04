@@ -5,7 +5,7 @@ import type {MediaEntry, MusicEntry} from "../buildPackage";
 import type {AppearancePack} from "../appearancePacks";
 import {DEFAULT_BUILTIN_TRACK_ID, findBuiltinTrack} from "../builtinMusicInfo";
 import {moveItem, sortByCapturedAt} from "../files";
-import {applyTransitionToAll, autoPages, followPageOrder, reconcilePages, type EditorPage, type PageContext, type PlanningInput} from "./pages";
+import {applyTransitionToAll, autoPages, fillCaptionsFromDates, followPageOrder, reconcilePages, type EditorPage, type PageContext, type PlanningInput} from "./pages";
 
 /** 撤销栈最多保留的步数（3A.11） */
 export const MAX_HISTORY = 50;
@@ -605,6 +605,34 @@ export const editPages = function editPages(
         return {...state, present: {id: state.present.id, doc: edited}, lastTitleAt: null, lastTweak: tweak};
     }
     return commit(state, edited, null, tweak ?? null);
+};
+
+/**
+ * 按拍摄日期一批填写每页说明（docs/plan-next.md P1-2）。
+ * 只改还没有说明、且主要素材有拍摄时间的页；一步写入撤销历史。
+ * 返回填了几页；没有可填的页时状态不变。
+ */
+export interface FillCaptionsResult {
+    state: EditorState;
+    filled: number;
+}
+
+export const fillCaptionsFromCaptureDates = function fillCaptionsFromCaptureDates(state: EditorState): FillCaptionsResult {
+    const doc = state.present.doc;
+    if (doc.media.length === 0) {
+        return {state, filled: 0};
+    }
+    const byKey = new Map(doc.media.map((item) => [item.key, item.capturedAt]));
+    let filled = 0;
+    const next = editPages(state, (pages) => {
+        const updated = fillCaptionsFromDates(pages, (key) => byKey.get(key));
+        if (updated === pages) {
+            return pages;
+        }
+        filled = updated.filter((page, index) => page.caption !== pages[index]?.caption).length;
+        return updated;
+    });
+    return {state: next, filled};
 };
 
 /** 删除一页：这一页的素材一并从影片里去掉（可撤销）；封面页被删则回到默认 */

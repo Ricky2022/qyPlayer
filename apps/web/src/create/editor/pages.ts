@@ -167,6 +167,48 @@ export const updatePage = function updatePage(pages: readonly EditorPage[], inde
     return sameEntries(page, next) ? (pages as EditorPage[]) : replaceAt(pages, index, next);
 };
 
+/**
+ * 从拍摄时间取出 YYYY-MM-DD（与默认标题同一写法：ISO 字符串前 10 位）。
+ * 没有时间或格式不对时返回 undefined。
+ */
+export const captureDateText = function captureDateText(capturedAt: string | undefined): string | undefined {
+    if (capturedAt === undefined || capturedAt === "") {
+        return undefined;
+    }
+    const date = capturedAt.slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) {
+        return undefined;
+    }
+    return date;
+};
+
+/**
+ * 给还没有说明的页填上主要素材（页内第 1 个格子）的拍摄日期。
+ * 已有文字的页、没有拍摄时间的页不动。没有变化时返回原数组。
+ */
+export const fillCaptionsFromDates = function fillCaptionsFromDates(
+    pages: readonly EditorPage[],
+    capturedAtOf: (key: number) => string | undefined,
+): readonly EditorPage[] {
+    let changed = false;
+    const next = pages.map((page) => {
+        if (page.caption !== undefined && page.caption !== "") {
+            return page;
+        }
+        const main = page.items[0];
+        if (main === undefined) {
+            return page;
+        }
+        const text = captureDateText(capturedAtOf(main.key));
+        if (text === undefined) {
+            return page;
+        }
+        changed = true;
+        return {...page, caption: text};
+    });
+    return changed ? next : pages;
+};
+
 /** 修改页内一个素材的显示方式、取景、Ken Burns、片段起点（值为 undefined 表示恢复自动） */
 export const updateItem = function updateItem(
     pages: readonly EditorPage[],
