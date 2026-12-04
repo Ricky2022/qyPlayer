@@ -57,6 +57,7 @@ import {
     setLength,
     setDuckMusic,
     setAppearance,
+    fillCaptionsFromCaptureDates,
     setLook,
     setMusic,
     setMusicStart,
@@ -952,6 +953,15 @@ export const CreatorApp = function CreatorApp() {
             onReroll={() => {
                 const seed = randomSeed();
                 applyFilm((state) => setSeed(state, seed));
+            }}
+            onFillCaptions={() => {
+                let filled = 0;
+                apply((state) => {
+                    const result = fillCaptionsFromCaptureDates(state);
+                    filled = result.filled;
+                    return result.state;
+                });
+                announce(filled > 0 ? t("makerFillCaptionsDone", {count: filled}) : t("makerFillCaptionsNone"));
             }}
         />
     );
