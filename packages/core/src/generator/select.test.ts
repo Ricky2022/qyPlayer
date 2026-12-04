@@ -83,9 +83,9 @@ describe("selectByLength", () => {
         const items = [...day(1, 10, 5, 60), ...day(2, 14, 90, 20), ...day(3, 10, 5, 60)];
         const kept = selectByLength(items, "m3");
         expect(kept).toHaveLength(60);
-        const days = new Set(kept.map((index) => items[index].capturedAt.slice(0, 10)));
+        const days = new Set(kept.map((index) => items[index]!.capturedAt.slice(0, 10)));
         expect([...days].sort()).toEqual(["2026-10-01", "2026-10-02", "2026-10-03"]);
-        expect(kept.filter((index) => !items[index].capturedAt.startsWith("2026-10-02"))).toHaveLength(10);
+        expect(kept.filter((index) => !items[index]!.capturedAt.startsWith("2026-10-02"))).toHaveLength(10);
     });
 
     it("同一小时里优先留下更大的文件，没有拍摄时间的只补空位并排在最后", () => {
