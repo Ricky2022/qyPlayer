@@ -62,6 +62,13 @@ export interface Asset {
     license?: string;
 }
 
+/** 格式 0.6：播放列表里的一段配乐。起点只作用于该段。 */
+export interface BgmTrack {
+    assetId: string;
+    /** 该段从曲子的这一秒开始；缺省 0 */
+    start?: number;
+}
+
 export interface Bgm {
     assetId: string;
     volume?: number;
@@ -70,8 +77,14 @@ export interface Bgm {
     fadeOut?: number;
     /** 格式 0.4：有声视频页上配乐的增益系数（0 到 1）；缺省为 1，不压低 */
     duck?: number;
-    /** 格式 0.5：配乐从曲子的这一秒开始；缺省 0。位置 = start + 影片时间，循环时对曲长取模 */
+    /** 格式 0.5：配乐从曲子的这一秒开始；缺省 0。单首时位置 = start + 影片时间，循环时对曲长取模；多首时与 tracks[0].start 相同 */
     start?: number;
+    /**
+     * 格式 0.6：多首顺序播放。缺省或只有一首时等同于只用 assetId。
+     * 有多首时，播完一段接下一段；loop 为 true 时最后一段之后从第一段再来。
+     * 顶层 assetId / start 始终等于 tracks[0]，方便只懂单首的读法。
+     */
+    tracks?: BgmTrack[];
 }
 
 export interface TransitionIn {
@@ -166,14 +179,28 @@ export interface Manifest {
 }
 
 /** 本实现支持的清单格式版本。1.0 之前只接受列表里的版本（PRD 7.6）；0.2 起新写入的包用最后一个。 */
-export const SUPPORTED_FORMAT_VERSIONS: readonly string[] = ["0.1", "0.2", "0.3", "0.4", "0.5"];
+export const SUPPORTED_FORMAT_VERSIONS: readonly string[] = ["0.1", "0.2", "0.3", "0.4", "0.5", "0.6"];
 
-/** 新生成的包使用的格式版本 */
+/**
+ * 单首配乐仍写 0.5，与旧播放器互通。
+ * 多首顺序配乐写 0.6（见 docs/dev-0.6.6.md）。
+ */
 export const CURRENT_FORMAT_VERSION = "0.5";
+
+/** 清单里写了 bgm.tracks 且多于一首时使用的格式版本 */
+export const MULTI_BGM_FORMAT_VERSION = "0.6";
 
 /** 0.2 起每个素材都带 mimeType 和 source（之后的版本沿用） */
 export const hasAssetTypeInfo = function hasAssetTypeInfo(formatVersion: string): boolean {
-    return formatVersion === "0.2" || formatVersion === "0.3" || formatVersion === "0.4" || formatVersion === "0.5";
+    return formatVersion === "0.2" || formatVersion === "0.3" || formatVersion === "0.4" || formatVersion === "0.5" || formatVersion === "0.6";
+};
+
+/** 有效播放列表：有 tracks 用 tracks，否则就是顶层那一首 */
+export const bgmTracksOf = function bgmTracksOf(bgm: Bgm): BgmTrack[] {
+    if (bgm.tracks && bgm.tracks.length > 0) {
+        return bgm.tracks;
+    }
+    return [{assetId: bgm.assetId, start: bgm.start}];
 };
 
 /** 清单引用的全部包内路径（素材、原片、封面），用于路径安全校验和缺失文件检查。 */

@@ -134,13 +134,29 @@ const checkSemantics = function checkSemantics(m: Manifest, errors: ValidationIs
         }
     }
 
-    // 背景音乐引用
+    // 背景音乐引用（含多首 tracks）
     if (m.bgm) {
         const a = assets.get(m.bgm.assetId);
         if (!a) {
             err("unknown-reference", "/bgm/assetId", `bgm refers to unknown asset ${m.bgm.assetId}`);
         } else if (a.type !== "audio") {
             err("wrong-asset-type", "/bgm/assetId", `bgm asset ${a.id} is ${a.type}, expected audio`);
+        }
+        if (m.bgm.tracks) {
+            if (m.bgm.tracks.length === 0) {
+                err("schema", "/bgm/tracks", "bgm.tracks must not be empty when present");
+            }
+            if (m.bgm.tracks[0] && m.bgm.tracks[0].assetId !== m.bgm.assetId) {
+                err("schema", "/bgm/tracks/0/assetId", "bgm.tracks[0].assetId must equal bgm.assetId");
+            }
+            m.bgm.tracks.forEach((track, index) => {
+                const trackAsset = assets.get(track.assetId);
+                if (!trackAsset) {
+                    err("unknown-reference", `/bgm/tracks/${index}/assetId`, `bgm track refers to unknown asset ${track.assetId}`);
+                } else if (trackAsset.type !== "audio") {
+                    err("wrong-asset-type", `/bgm/tracks/${index}/assetId`, `bgm track asset ${trackAsset.id} is ${trackAsset.type}, expected audio`);
+                }
+            });
         }
     }
 

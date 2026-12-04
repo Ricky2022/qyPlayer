@@ -939,6 +939,29 @@ describe("混音（格式 0.4）", () => {
         expectValid(m);
     });
 
+    it("多首配乐写格式 0.6 与 bgm.tracks；单首仍是 0.5 且不写 tracks", () => {
+        const single = gen({media: landscapePhotos(2), music: music(30)});
+        expect(single.formatVersion).toBe("0.5");
+        expect(single.bgm).not.toHaveProperty("tracks");
+        expectValid(single);
+        const a = {...music(30), id: "bgm", start: 0};
+        const b = {...music(30), id: "bgm2", src: "audio/bgm2.m4a", start: 0};
+        const c = {...music(30), id: "bgm3", src: "audio/bgm3.m4a", start: 5};
+        const multi = gen({media: landscapePhotos(4), musicPlaylist: [a, b, c]});
+        expect(multi.formatVersion).toBe("0.6");
+        expect(multi.bgm).toMatchObject({
+            assetId: "bgm",
+            start: 0,
+            tracks: [
+                {assetId: "bgm", start: 0},
+                {assetId: "bgm2", start: 0},
+                {assetId: "bgm3", start: 5},
+            ],
+        });
+        expect(multi.assets.filter((asset) => asset.type === "audio")).toHaveLength(3);
+        expectValid(multi);
+    });
+
     it("音量超出 0 到 1、给照片静音都拒绝", () => {
         const code = (fn: () => unknown): string | undefined => {
             try {

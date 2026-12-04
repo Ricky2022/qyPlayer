@@ -7,6 +7,7 @@ import {
     bgmDuckKnots,
     bgmFadeGainAt,
     bgmGainAt,
+    bgmPlaybackAt,
     bgmPositionAt,
     easeInOut,
     isSoundPage,
@@ -505,6 +506,52 @@ describe("bgm helpers", () => {
         });
         expect(bgmPositionAt(shortNoLoop, 0)).toBe(20);
         expect(bgmPositionAt(shortNoLoop, 5)).toBeNull();
+    });
+
+    it("多首配乐按可播时长接力；第 30、60 秒换曲；loop 时整表再来", () => {
+        const multi = variant((x) => {
+            x.assets.push(
+                {id: "a2", type: "audio", src: "audio/b.m4a", duration: 30},
+                {id: "a3", type: "audio", src: "audio/c.m4a", duration: 30},
+            );
+            x.bgm.assetId = "a001";
+            x.bgm.start = 0;
+            x.bgm.loop = true;
+            x.bgm.tracks = [
+                {assetId: "a001", start: 0},
+                {assetId: "a2", start: 0},
+                {assetId: "a3", start: 0},
+            ];
+            // eslint-disable-next-line max-nested-callbacks
+            x.assets.find((a: any) => a.id === "a001").duration = 30;
+            x.duration = 100;
+        });
+        expect(bgmPlaybackAt(multi, 0)).toMatchObject({assetId: "a001", position: 0, trackIndex: 0});
+        expect(bgmPlaybackAt(multi, 29)).toMatchObject({assetId: "a001", trackIndex: 0});
+        expect(bgmPlaybackAt(multi, 30)).toMatchObject({assetId: "a2", position: 0, trackIndex: 1});
+        expect(bgmPlaybackAt(multi, 60)).toMatchObject({assetId: "a3", position: 0, trackIndex: 2});
+        expect(bgmPlaybackAt(multi, 90)).toMatchObject({assetId: "a001", position: 0, trackIndex: 0});
+        const noLoop = {...multi, bgm: {...multi.bgm!, loop: false}};
+        expect(bgmPlaybackAt(noLoop, 90)).toBeNull();
+    });
+
+    it("多首时每段起点只作用于该段", () => {
+        const multi = variant((x) => {
+            x.assets.push({id: "a2", type: "audio", src: "audio/b.m4a", duration: 40});
+            // eslint-disable-next-line max-nested-callbacks
+            x.assets.find((a: any) => a.id === "a001").duration = 40;
+            x.bgm.assetId = "a001";
+            x.bgm.start = 10;
+            x.bgm.loop = false;
+            x.bgm.tracks = [
+                {assetId: "a001", start: 10},
+                {assetId: "a2", start: 5},
+            ];
+            x.duration = 50;
+        });
+        // 第一段可播 30 秒（40-10）；影片 0 对应曲子 10
+        expect(bgmPlaybackAt(multi, 0)).toMatchObject({assetId: "a001", position: 10, trackIndex: 0});
+        expect(bgmPlaybackAt(multi, 30)).toMatchObject({assetId: "a2", position: 5, trackIndex: 1});
     });
 });
 

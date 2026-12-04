@@ -122,7 +122,7 @@ export const CONFORMANCE_CASES: readonly ConformanceCase[] = [
         name: "invalid-version-too-high",
         description: "格式版本高于播放器支持的版本",
         expect: {ok: false, code: "unsupported-version"},
-        build: validPackage(variant((m) => m.formatVersion = "0.6")),
+        build: validPackage(variant((m) => m.formatVersion = "0.7")),
     },
     {
         name: "invalid-missing-file",

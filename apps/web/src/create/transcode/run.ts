@@ -36,6 +36,11 @@ export interface TranscodeRequest {
     files: readonly BlobFile[];
     media: readonly TranscodeMedia[];
     music?: MusicEntry;
+    /** 多首配乐；有则优先于 music，每首 WAV 分别转码 */
+    musicPlaylist?: readonly {
+        entry: MusicEntry;
+        assetId: string;
+    }[];
     /** 编码器能否输出 AAC；不能时 WAV 配乐原样放入 */
     audioEncode: boolean;
     cache: TranscodeCache;
@@ -89,10 +94,23 @@ const planJobs = function planJobs(request: TranscodeRequest): Job[] {
         jobs.push({...base, cacheKey: `video:${range.start}:${range.end}`, run: async (onProgress) => workers.video(entry.blob, entry, range, onProgress, signal)});
     });
 
-    const {music} = request;
-    // eslint-disable-next-line @typescript-eslint/strict-boolean-expressions
-    if (music && request.audioEncode && baseMimeType(music.mimeType) === "audio/wav" && !music.source?.transcoded) {
-        jobs.push({assetId: "bgm", name: music.title ?? "audio", blob: music.blob, cacheKey: "audio", run: async (onProgress) => workers.audio(music.blob, onProgress, signal)});
+    const playlist = request.musicPlaylist && request.musicPlaylist.length > 0
+        ? request.musicPlaylist
+        : request.music
+            ? [{entry: request.music, assetId: "bgm"}]
+            : [];
+    for (const item of playlist) {
+        const music = item.entry;
+        // eslint-disable-next-line @typescript-eslint/strict-boolean-expressions
+        if (request.audioEncode && baseMimeType(music.mimeType) === "audio/wav" && !music.source?.transcoded) {
+            jobs.push({
+                assetId: item.assetId,
+                name: music.title ?? "audio",
+                blob: music.blob,
+                cacheKey: `audio:${item.assetId}`,
+                run: async (onProgress) => workers.audio(music.blob, onProgress, signal),
+            });
+        }
     }
     return jobs;
 };

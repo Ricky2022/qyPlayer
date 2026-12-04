@@ -50,6 +50,29 @@ export type MusicChoice =
         entry: MusicEntry;
     };
 
+/** 播放列表里的一首（不含「不用配乐」） */
+export type MusicTrackRef =
+    | {
+        kind: "builtin";
+        trackId: string;
+    }
+    | {
+        kind: "custom";
+        entry: MusicEntry;
+    };
+
+/** 第一首之后的配乐：按顺序接上，每段有自己的起点 */
+export interface ExtraMusicTrack {
+    track: MusicTrackRef;
+    start: number;
+}
+
+/** 播放列表里的一段（含第一首） */
+export interface MusicPlaylistItem {
+    track: MusicTrackRef;
+    start: number;
+}
+
 /** 一份完整的编辑内容；撤销重做保存的就是它的快照。不含转码开关（那是用户偏好，不进历史）。 */
 export interface EditorDoc {
     media: readonly EditorMedia[];
@@ -64,12 +87,15 @@ export interface EditorDoc {
     look: LookSetting;
     /** 影片时长档位；只决定用哪些素材，不写进清单，重新打开一律是长 */
     length: LengthChoice;
+    /** 第一首配乐；「不用」时 extraMusic 也应为空 */
     music: MusicChoice;
     /** 配乐音量，0 到 1。没选配乐时保留，选回来仍是这个值 */
     musicVolume: number;
-    /** 配乐起点（秒）。没选配乐时保留，选回来仍是这个值 */
+    /** 第一首的配乐起点（秒）。没选配乐时保留，选回来仍是这个值 */
     musicStart: number;
-    /** 为真时，整片时长对齐当前这首歌从起点到结束的长度。不写进包格式 */
+    /** 第一首之后按顺序播放的配乐；空表示只有一首或不用 */
+    extraMusic: readonly ExtraMusicTrack[];
+    /** 为真时，整片时长对齐当前歌单从各段起点到结束的总长度。不写进包格式 */
     fitMusic: boolean;
     /** 整片的视频原声音量，0 到 1 */
     videoVolume: number;
@@ -129,6 +155,7 @@ const initialDoc = function initialDoc(seed: number, templateId: string): Editor
         music: {kind: "builtin", trackId: DEFAULT_BUILTIN_TRACK_ID},
         musicVolume: 1,
         musicStart: 0,
+        extraMusic: [],
         fitMusic: false,
         videoVolume: 1,
         duckMusic: true,
@@ -229,21 +256,52 @@ const commit = function commit(state: EditorState, doc: EditorDoc, titleAt: numb
     };
 };
 
-/** 当前这首歌从起点到结束还剩多少秒。没打开跟曲、或没有配乐时是 null */
-export const musicPlayableSeconds = function musicPlayableSeconds(doc: Partial<Pick<EditorDoc, "fitMusic" | "music" | "musicStart">>): number | null {
+const trackDurationOf = function trackDurationOf(track: MusicTrackRef): number | undefined {
+    return track.kind === "custom" ? track.entry.duration : findBuiltinTrack(track.trackId)?.duration;
+};
+
+/** 当前编辑内容对应的配乐播放列表（第一首 + extraMusic） */
+export const musicPlaylistOf = function musicPlaylistOf(doc: Pick<EditorDoc, "music" | "musicStart" | "extraMusic">): MusicPlaylistItem[] {
+    if (doc.music.kind === "none") {
+        return [];
+    }
+    return [
+        {track: doc.music, start: doc.musicStart},
+        ...doc.extraMusic,
+    ];
+};
+
+/** 歌单从各段起点到结束还能播多少秒。没打开跟曲、或没有配乐时是 null */
+export const musicPlayableSeconds = function musicPlayableSeconds(
+    doc: Partial<Pick<EditorDoc, "fitMusic" | "music" | "musicStart" | "extraMusic">>,
+): number | null {
     if (doc.fitMusic !== true || doc.music === undefined || doc.music.kind === "none") {
         return null;
     }
-    const duration = doc.music.kind === "custom" ? doc.music.entry.duration : findBuiltinTrack(doc.music.trackId)?.duration;
-    if (duration === undefined || !(duration > 0)) {
-        return null;
+    const playlist = musicPlaylistOf({
+        music: doc.music,
+        musicStart: doc.musicStart ?? 0,
+        extraMusic: doc.extraMusic ?? [],
+    });
+    let total = 0;
+    for (const item of playlist) {
+        const duration = trackDurationOf(item.track);
+        if (duration === undefined || !(duration > 0)) {
+            return null;
+        }
+        const playable = duration - Math.max(0, item.start);
+        if (!(playable > 0)) {
+            return null;
+        }
+        total += playable;
     }
-    const playable = duration - Math.max(0, doc.musicStart ?? 0);
-    return playable > 0 ? playable : null;
+    return total > 0 ? total : null;
 };
 
 /** 入选的素材。连拍未采用的不参与。大约 N 分钟时没有拍摄时间的排在最后。跟曲时再按歌曲能撑住的长度少留几张 */
-export const selectedMedia = function selectedMedia(doc: Pick<EditorDoc, "media" | "length"> & Partial<Pick<EditorDoc, "fitMusic" | "music" | "musicStart">>): EditorMedia[] {
+export const selectedMedia = function selectedMedia(
+    doc: Pick<EditorDoc, "media" | "length"> & Partial<Pick<EditorDoc, "fitMusic" | "music" | "musicStart" | "extraMusic">>,
+): EditorMedia[] {
     const pool = doc.media.filter((item) => item.adopted !== false);
     const indexes = selectByLength(pool.map((item) => ({
         capturedAt: item.capturedAt,
@@ -387,22 +445,94 @@ const sameMusic = function sameMusic(a: MusicChoice, b: MusicChoice): boolean {
     return true;
 };
 
+/** 换成一首配乐（或不用）；会清空后面的顺序曲目，保持「单选一首」的旧交互 */
 export const setMusic = function setMusic(state: EditorState, music: MusicChoice): EditorState {
     const doc = state.present.doc;
-    return sameMusic(doc.music, music) ? state : commit(state, {...doc, music, ...doc.fitMusic ? {pages: null} : {}});
+    const same = sameMusic(doc.music, music) && doc.extraMusic.length === 0;
+    if (same) {
+        return state;
+    }
+    return commit(state, {
+        ...doc,
+        music,
+        extraMusic: [],
+        ...doc.fitMusic ? {pages: null} : {},
+    });
+};
+
+const sameTrackRef = function sameTrackRef(a: MusicTrackRef, b: MusicTrackRef): boolean {
+    if (a.kind !== b.kind) {
+        return false;
+    }
+    if (a.kind === "builtin" && b.kind === "builtin") {
+        return a.trackId === b.trackId;
+    }
+    if (a.kind === "custom" && b.kind === "custom") {
+        return a.entry === b.entry;
+    }
+    return false;
+};
+
+/** 在现有歌单末尾追加一首；当前是「不用」时变成这一首 */
+export const appendMusicTrack = function appendMusicTrack(state: EditorState, track: MusicTrackRef, start = 0): EditorState {
+    const doc = state.present.doc;
+    const capped = Math.max(0, Math.round(start));
+    if (doc.music.kind === "none") {
+        return commit(state, {
+            ...doc,
+            music: track,
+            musicStart: capped,
+            extraMusic: [],
+            ...doc.fitMusic ? {pages: null} : {},
+        });
+    }
+    return commit(state, {
+        ...doc,
+        extraMusic: [...doc.extraMusic, {track, start: capped}],
+        ...doc.fitMusic ? {pages: null} : {},
+    });
+};
+
+/** 去掉歌单第 index 首（0 是第一首）。去掉后若空则变成不用配乐 */
+export const removeMusicAt = function removeMusicAt(state: EditorState, index: number): EditorState {
+    const doc = state.present.doc;
+    const playlist = musicPlaylistOf(doc);
+    if (index < 0 || index >= playlist.length) {
+        return state;
+    }
+    const next = playlist.filter((_, i) => i !== index);
+    if (next.length === 0) {
+        return commit(state, {
+            ...doc,
+            music: {kind: "none"},
+            extraMusic: [],
+            ...doc.fitMusic ? {pages: null} : {},
+        });
+    }
+    const [first, ...rest] = next;
+    return commit(state, {
+        ...doc,
+        music: first!.track,
+        musicStart: first!.start,
+        extraMusic: rest,
+        ...doc.fitMusic ? {pages: null} : {},
+    });
 };
 
 /**
  * 一套外观：模板、整片滤镜、内置曲一步改完（docs/plan-next.md P1-1）。
  * 用户已经导入自己的配乐时不覆盖配乐；模板变了或跟曲且配乐变了时清掉手动编排。
+ * 换成外观自带的内置曲时，顺带清掉后面追加的顺序曲目。
  */
 export const setAppearance = function setAppearance(state: EditorState, pack: AppearancePack): EditorState {
     const doc = state.present.doc;
     const keepMusic = doc.music.kind === "custom";
     const nextMusic: MusicChoice = keepMusic ? doc.music : {kind: "builtin", trackId: pack.trackId};
+    const nextExtra = keepMusic ? doc.extraMusic : [];
     const templateChanged = doc.templateId !== pack.templateId;
     const lookChanged = doc.look !== pack.look;
-    const musicChanged = !sameMusic(doc.music, nextMusic);
+    const musicChanged = !sameMusic(doc.music, nextMusic) || nextExtra.length !== doc.extraMusic.length
+        || nextExtra.some((item, i) => !sameTrackRef(item.track, doc.extraMusic[i]!.track) || item.start !== doc.extraMusic[i]!.start);
     if (!templateChanged && !lookChanged && !musicChanged) {
         return state;
     }
@@ -412,6 +542,7 @@ export const setAppearance = function setAppearance(state: EditorState, pack: Ap
         templateId: pack.templateId,
         look: pack.look,
         music: nextMusic,
+        extraMusic: nextExtra,
         ...clearPages ? {pages: null} : {},
     });
 };
@@ -452,19 +583,41 @@ export const maxMusicStart = function maxMusicStart(durationSeconds: number): nu
     return Math.max(0, Math.floor(durationSeconds) - 1);
 };
 
-/** 修改配乐起点（秒）。连续拖动合并规则同音量滑块 */
-export const setMusicStart = function setMusicStart(state: EditorState, value: number, at: number, trackDuration?: number): EditorState {
+/** 修改歌单第 index 首的起点（秒）。连续拖动合并规则同音量滑块 */
+export const setMusicStartAt = function setMusicStartAt(
+    state: EditorState,
+    index: number,
+    value: number,
+    at: number,
+    trackDuration?: number,
+): EditorState {
     const doc = state.present.doc;
-    const capped = trackDuration === undefined ? value : Math.min(value, maxMusicStart(trackDuration));
-    const next = Math.max(0, Math.round(capped));
-    if (doc.musicStart === next) {
+    const playlist = musicPlaylistOf(doc);
+    if (index < 0 || index >= playlist.length) {
         return state;
     }
-    const edited = {...doc, musicStart: next, ...doc.fitMusic ? {pages: null} : {}};
-    if (tweakMerges(state, "musicStart", at)) {
-        return {...state, present: {id: state.present.id, doc: edited}, lastTitleAt: null, lastTweak: {key: "musicStart", at}};
+    const capped = trackDuration === undefined ? value : Math.min(value, maxMusicStart(trackDuration));
+    const next = Math.max(0, Math.round(capped));
+    if (playlist[index]!.start === next) {
+        return state;
     }
-    return commit(state, edited, null, {key: "musicStart", at});
+    const tweakKey = `musicStart:${index}`;
+    let edited: EditorDoc;
+    if (index === 0) {
+        edited = {...doc, musicStart: next, ...doc.fitMusic ? {pages: null} : {}};
+    } else {
+        const extraMusic = doc.extraMusic.map((item, i) => i === index - 1 ? {...item, start: next} : item);
+        edited = {...doc, extraMusic, ...doc.fitMusic ? {pages: null} : {}};
+    }
+    if (tweakMerges(state, tweakKey, at)) {
+        return {...state, present: {id: state.present.id, doc: edited}, lastTitleAt: null, lastTweak: {key: tweakKey, at}};
+    }
+    return commit(state, edited, null, {key: tweakKey, at});
+};
+
+/** 修改第一首配乐起点（秒）。连续拖动合并规则同音量滑块 */
+export const setMusicStart = function setMusicStart(state: EditorState, value: number, at: number, trackDuration?: number): EditorState {
+    return setMusicStartAt(state, 0, value, at, trackDuration);
 };
 
 /** 视频有声音时是否压低配乐。不影响已记住的配乐音量 */

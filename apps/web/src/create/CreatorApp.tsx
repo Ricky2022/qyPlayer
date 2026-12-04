@@ -29,7 +29,7 @@ import type {PlaybackController} from "../player/PlaybackController";
 import {syncDefaultTitle} from "./editor/defaultTitle";
 import {DESKTOP_MEDIA_QUERY} from "./editor/layout";
 import {menuStatus} from "./editor/menu";
-import {needsMusicRightsConfirm, resolveMusic} from "./editor/music";
+import {playlistNeedsMusicRightsConfirm, resolveMusicPlaylist} from "./editor/music";
 import {buildOptionsOf, createPreviewPackage} from "./editor/preview";
 import {RestoreError, restorePackage} from "./editor/restore";
 import {applyPageAction, type PageAction} from "./editor/pageActions";
@@ -59,8 +59,11 @@ import {
     setAppearance,
     fillCaptionsFromCaptureDates,
     setLook,
+    appendMusicTrack,
+    removeMusicAt,
     setMusic,
     setMusicStart,
+    setMusicStartAt,
     setMusicVolume,
     setSeed,
     setShowTitle,
@@ -272,6 +275,8 @@ export const CreatorApp = function CreatorApp() {
     const mediaInput = useRef<HTMLInputElement>(null);
     const folderInput = useRef<HTMLInputElement>(null);
     const musicInput = useRef<HTMLInputElement>(null);
+    /** 选文件时是追加到歌单还是替换为唯一一首 */
+    const musicAppendRef = useRef(false);
     const qypInput = useRef<HTMLInputElement>(null);
     const dragDepth = useRef(0);
 
@@ -462,11 +467,11 @@ export const CreatorApp = function CreatorApp() {
         const controller = new AbortController();
         saveAbort.current = controller;
         try {
-            const music = await resolveMusic(current.music);
+            const playlist = await resolveMusicPlaylist(current);
             const planned = await planPackageWithTitle(
                 {
                     ...buildOptionsOf(current),
-                    ...music && {music},
+                    ...playlist && playlist.length > 0 && {musicPlaylist: playlist},
                     defaultTitleWord: t("defaultTitleWord"),
                 },
                 current.showTitle,
@@ -478,7 +483,13 @@ export const CreatorApp = function CreatorApp() {
                     manifest,
                     files,
                     media: selectedMedia(current),
-                    ...music && {music},
+                    ...playlist && playlist.length === 1 && {music: playlist[0]!.entry},
+                    ...playlist && playlist.length > 1 && {
+                        musicPlaylist: playlist.map((item, index) => ({
+                            entry: item.entry,
+                            assetId: index === 0 ? "bgm" : `bgm${index + 1}`,
+                        })),
+                    },
                     audioEncode: transcodeSetting.capabilities.audioEncode,
                     cache: transcodeCache.current,
                     workers: browserWorkers,
@@ -537,8 +548,11 @@ export const CreatorApp = function CreatorApp() {
         saveAbort.current = controller;
         try {
             const current = currentDoc(editorRef.current);
-            const music = await resolveMusic(current.music);
-            const {opened, manifest} = await createPreviewPackage(current, {...music && {music}, defaultTitleWord: t("defaultTitleWord")});
+            const playlist = await resolveMusicPlaylist(current);
+            const {opened, manifest} = await createPreviewPackage(current, {
+                ...playlist && playlist.length > 0 && {musicPlaylist: playlist},
+                defaultTitleWord: t("defaultTitleWord"),
+            });
             const fileName = safeFileName(manifest.title, t("defaultTitleWord"), ".mp4");
             const destination = await openExportDestination(fileName);
             if (destination === null) {
@@ -560,7 +574,7 @@ export const CreatorApp = function CreatorApp() {
                 const nameOf = (id: string): string => {
                     const index = /^m(\d+)$/.exec(id)?.[1];
                     // eslint-disable-next-line @typescript-eslint/strict-boolean-expressions
-                    return (index !== undefined && selectedMedia(current)[Number(index) - 1]?.fileName) || music?.title || id;
+                    return (index !== undefined && selectedMedia(current)[Number(index) - 1]?.fileName) || playlist?.[0]?.entry.title || id;
                 };
                 setErrorMessage(t("exportUndecodable", {names: undecodable.map(nameOf).join("\n")}));
                 return;
@@ -603,10 +617,16 @@ export const CreatorApp = function CreatorApp() {
     };
 
     const pickMusic = async (file: File): Promise<void> => {
+        const append = musicAppendRef.current;
+        musicAppendRef.current = false;
         try {
             const entry = await importMusic(file);
             setCustomMusic(entry);
-            apply((state) => setMusic(state, {kind: "custom", entry}));
+            if (append) {
+                apply((state) => appendMusicTrack(state, {kind: "custom", entry}));
+            } else {
+                apply((state) => setMusic(state, {kind: "custom", entry}));
+            }
         } catch (error) {
             setErrorMessage(describeFileError(file.name, error, t));
         }
@@ -641,7 +661,7 @@ export const CreatorApp = function CreatorApp() {
                 break;
             case "save": {
                 // 导入的音乐每次保存前都提示确认使用权，内置曲目不提示（5.6）
-                if (needsMusicRightsConfirm(currentDoc(editorRef.current).music)) {
+                if (playlistNeedsMusicRightsConfirm(currentDoc(editorRef.current))) {
                     // eslint-disable-next-line no-void
                     setConfirmation({message: t("musicRightsMessage"), confirmLabel: t("musicRightsContinue"), onConfirm: () => void save()});
                 } else {
@@ -651,7 +671,7 @@ export const CreatorApp = function CreatorApp() {
             }
             case "exportMp4":
                 // 导入的音乐在导出前同样提示确认使用权（5.6）
-                if (needsMusicRightsConfirm(currentDoc(editorRef.current).music)) {
+                if (playlistNeedsMusicRightsConfirm(currentDoc(editorRef.current))) {
                     setConfirmation({
                         message: t("musicRightsMessage"),
                         confirmLabel: t("musicRightsContinueExport"),
@@ -784,12 +804,13 @@ export const CreatorApp = function CreatorApp() {
         fitMusic,
         music,
         musicStart,
+        extraMusic,
     } = doc;
     const pagePlan = useMemo(() => {
         if (manualPages) {
             return manualPages;
         }
-        const media = selectedMedia({media: allMedia, length: lengthChoice, fitMusic, music, musicStart});
+        const media = selectedMedia({media: allMedia, length: lengthChoice, fitMusic, music, musicStart, extraMusic});
         if (media.length === 0) {
             return [];
         }
@@ -798,7 +819,7 @@ export const CreatorApp = function CreatorApp() {
         } catch {
             return [];
         }
-    }, [manualPages, allMedia, lengthChoice, aspectChoice, templateId, seed, transition, fitMusic, music, musicStart]);
+    }, [manualPages, allMedia, lengthChoice, aspectChoice, templateId, seed, transition, fitMusic, music, musicStart, extraMusic]);
     const selected = selectedPage === null || pagePlan.length === 0 ? null : Math.min(selectedPage, pagePlan.length - 1);
     const mediaByKey = new Map(doc.media.map((m) => [m.key, m]));
     const pageContext: PageContext = {isVideo: (key) => mediaByKey.get(key)?.type === "video"};
@@ -945,11 +966,21 @@ export const CreatorApp = function CreatorApp() {
             onLength={(length) => applyFilm((state) => setLength(state, length))}
             onFitMusic={(fit) => applyFilm((state) => setFitMusic(state, fit))}
             onMusic={(musicChoice) => apply((state) => setMusic(state, musicChoice))}
+            onAppendMusic={(track) => apply((state) => appendMusicTrack(state, track))}
+            onRemoveMusicAt={(index) => apply((state) => removeMusicAt(state, index))}
             onMusicVolume={(volume, at) => apply((state) => setMusicVolume(state, volume, at))}
             onMusicStart={(seconds, at, duration) => apply((state) => setMusicStart(state, seconds, at, duration))}
+            onMusicStartAt={(index, seconds, at, duration) => apply((state) => setMusicStartAt(state, index, seconds, at, duration))}
             onVideoVolume={(volume, at) => apply((state) => setVideoVolume(state, volume, at))}
             onDuckMusic={(duck) => apply((state) => setDuckMusic(state, duck))}
-            onPickMusic={() => musicInput.current?.click()}
+            onPickMusic={() => {
+                musicAppendRef.current = false;
+                musicInput.current?.click();
+            }}
+            onPickMusicAppend={() => {
+                musicAppendRef.current = true;
+                musicInput.current?.click();
+            }}
             onReroll={() => {
                 const seed = randomSeed();
                 applyFilm((state) => setSeed(state, seed));

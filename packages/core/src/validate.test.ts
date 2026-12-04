@@ -157,7 +157,7 @@ describe("validateManifest: format 0.5", () => {
 
 describe("validateManifest: version and structure", () => {
     it("rejects a higher format version with a dedicated code", () => {
-        expect(codes(mutated((m) => m.formatVersion = "0.6"))).toEqual(["unsupported-version"]);
+        expect(codes(mutated((m) => m.formatVersion = "0.7"))).toEqual(["unsupported-version"]);
         expect(codes(mutated((m) => m.formatVersion = "1.0"))).toEqual(["unsupported-version"]);
     });
 

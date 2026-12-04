@@ -1,4 +1,4 @@
-import {bgmGainAt, bgmPositionAt, stateAt, videoSoundGain, videoVolumeOf, type Asset, type FrameState, type Layer, type Manifest} from "@qyplayer/core";
+import {bgmGainAt, bgmPlaybackAt, bgmTracksOf, stateAt, videoSoundGain, videoVolumeOf, type Asset, type FrameState, type Layer, type Manifest} from "@qyplayer/core";
 import type {OpenedPackage} from "@qyplayer/qyp";
 import {renderFrame, type DrawableAsset, type PlaceholderAsset} from "@qyplayer/renderer";
 import {browserPreflightEnv, pagesUsing, playbackMimeType, preflightAssets, type PreflightEnv} from "./preflight";
@@ -97,7 +97,12 @@ export class PlaybackController {
     private readonly unsupported: ReadonlySet<string>;
     private placeholderText = "";
     private readonly audio: HTMLAudioElement | null = null;
+    /** 当前正在播的那首配乐的 object URL；dispose 时随 audioUrls 一起释放 */
     private audioUrl: string | null = null;
+    /** 多首配乐时每段的 object URL，按 assetId 索引 */
+    private readonly audioUrls = new Map<string, string>();
+    /** 当前 audio 元素对应的素材 id；换曲时要换 src */
+    private audioAssetId: string | null = null;
     private readonly audioIsMaster: boolean;
 
     private thumbnails: PageThumbnails<HTMLCanvasElement> | null = null;
@@ -152,20 +157,23 @@ export class PlaybackController {
         this.ctx = ctx;
 
         const bgm = this.manifest.bgm;
+        const bgmTrackIds = bgm ? new Set(bgmTracksOf(bgm).map((track) => track.assetId)) : new Set<string>();
+        // 多首时由影片时钟驱动换曲，不用单段音频当主时钟；单首且不循环时仍用音频主时钟
         // eslint-disable-next-line @typescript-eslint/strict-boolean-expressions
-        this.audioIsMaster = bgm !== undefined && !bgm.loop;
+        this.audioIsMaster = bgm !== undefined && !bgm.loop && bgmTrackIds.size <= 1;
         if (bgm) {
             this.audio = new Audio();
             this.audio.preload = "auto";
-            this.audio.loop = bgm.loop === true;
+            // 多首时 loop 由 bgmPlaybackAt 整表循环，元素本身不 loop
+            this.audio.loop = bgm.loop === true && bgmTrackIds.size <= 1;
             this.audio.addEventListener("error", () => this.warn({code: "bgm-decode"}));
             attachForPlayback(this.audio);
         }
         document.addEventListener("visibilitychange", this.onVisibility);
 
         // 背景音乐无法播放走原有的 bgm-decode 提示；画面素材汇总成一条带页码的提示
-        const visual = new Set([...unsupported].filter((id) => id !== bgm?.assetId));
-        if (bgm && unsupported.has(bgm.assetId)) {
+        const visual = new Set([...unsupported].filter((id) => !bgmTrackIds.has(id)));
+        if (bgm && [...bgmTrackIds].some((id) => unsupported.has(id))) {
             this.warnings.push({code: "bgm-decode"});
         }
         if (visual.size > 0) {
@@ -310,9 +318,17 @@ export class PlaybackController {
         this.clock.seek(time, now);
         const t = this.clock.time(now);
         if (this.audio) {
-            const position = bgmPositionAt(this.manifest, t);
-            if (position !== null) {
-                this.audio.currentTime = position;
+            const playback = bgmPlaybackAt(this.manifest, t);
+            if (playback !== null) {
+                if (this.audioAssetId !== playback.assetId) {
+                    const url = this.audioUrls.get(playback.assetId);
+                    if (url !== undefined) {
+                        this.audioUrl = url;
+                        this.audioAssetId = playback.assetId;
+                        this.audio.src = url;
+                    }
+                }
+                this.audio.currentTime = playback.position;
             }
         }
         if (this.playState === "ended" && t < this.manifest.duration) {
@@ -377,10 +393,11 @@ export class PlaybackController {
             this.audio.removeAttribute("src");
             this.audio.load();
         }
-        // eslint-disable-next-line @typescript-eslint/strict-boolean-expressions
-        if (this.audioUrl) {
-            URL.revokeObjectURL(this.audioUrl);
+        for (const url of this.audioUrls.values()) {
+            URL.revokeObjectURL(url);
         }
+        this.audioUrls.clear();
+        this.audioUrl = null;
         this.audio?.remove();
         void this.pkg.close();
         this.events = null;
@@ -397,14 +414,23 @@ export class PlaybackController {
     private async prepare(): Promise<void> {
         const bgm = this.manifest.bgm;
         if (bgm && this.audio) {
-            const asset = this.assets.get(bgm.assetId);
-            if (asset && !this.unsupported.has(asset.id)) {
+            for (const track of bgmTracksOf(bgm)) {
+                const asset = this.assets.get(track.assetId);
+                if (!asset || this.unsupported.has(asset.id) || this.audioUrls.has(asset.id)) {
+                    continue;
+                }
                 try {
-                    this.audioUrl = URL.createObjectURL(await this.pkg.readBlob(asset.src));
-                    this.audio.src = this.audioUrl;
+                    const url = URL.createObjectURL(await this.pkg.readBlob(asset.src));
+                    this.audioUrls.set(asset.id, url);
                 } catch {
                     this.warn({code: "bgm-read"});
                 }
+            }
+            const firstUrl = this.audioUrls.get(bgm.assetId);
+            if (firstUrl !== undefined) {
+                this.audioUrl = firstUrl;
+                this.audioAssetId = bgm.assetId;
+                this.audio.src = firstUrl;
             }
         }
         this.sweep(0);
@@ -632,12 +658,26 @@ export class PlaybackController {
             return;
         }
         audio.volume = this.mutedValue ? 0 : Math.min(1, Math.max(0, this.volumeValue * bgmGainAt(this.manifest, t)));
-        const position = bgmPositionAt(this.manifest, t);
-        if (!playing || position === null) {
+        const playback = bgmPlaybackAt(this.manifest, t);
+        if (!playing || playback === null) {
             if (!audio.paused) {
                 audio.pause();
             }
             return;
+        }
+        const {assetId, position} = playback;
+        if (this.audioAssetId !== assetId) {
+            const url = this.audioUrls.get(assetId);
+            if (url === undefined) {
+                if (!audio.paused) {
+                    audio.pause();
+                }
+                return;
+            }
+            this.audioUrl = url;
+            this.audioAssetId = assetId;
+            audio.src = url;
+            audio.currentTime = position;
         }
         if (audio.paused) {
             audio.currentTime = position;
@@ -649,7 +689,7 @@ export class PlaybackController {
                 }
             });
         } else if (!this.audioIsMaster) {
-            const asset = this.assets.get(bgm.assetId);
+            const asset = this.assets.get(assetId);
             if (distance(audio.currentTime, position, asset?.duration) > AUDIO_DRIFT) {
                 audio.currentTime = position;
             }

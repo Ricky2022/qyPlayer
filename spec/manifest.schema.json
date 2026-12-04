@@ -1,8 +1,8 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://qyplayer.invalid/spec/manifest-0.5.schema.json",
-  "title": "qyPlayer package manifest, format versions 0.1 to 0.5",
-  "description": "Structural rules of manifest.json inside a .qyp package. Cross-field rules (time continuity, references, path safety) are checked by the validator in @qyplayer/core. Unknown fields are allowed and must be ignored by players (PRD 7.6). Unknown values of transitionIn.type and enter.type are allowed here and degraded by players. Since 0.2 every asset must carry mimeType and source; 0.1 manifests do not have them. 0.3 only adds optional fields (canvas.backdrop, items[].motion, look, subtitle, titleCard, generator.transition) and the transition type rotate. 0.4 only adds optional fields for mixing sound (videoVolume, bgm.duck, items[].muted). 0.5 adds optional per-page caption (pages[].caption), reserves bgm.start for a later music offset, and allows aspectRatio 1:1 and 4:3 for a later canvas size.",
+  "$id": "https://qyplayer.invalid/spec/manifest-0.6.schema.json",
+  "title": "qyPlayer package manifest, format versions 0.1 to 0.6",
+  "description": "Structural rules of manifest.json inside a .qyp package. Cross-field rules (time continuity, references, path safety) are checked by the validator in @qyplayer/core. Unknown fields are allowed and must be ignored by players (PRD 7.6). Unknown values of transitionIn.type and enter.type are allowed here and degraded by players. Since 0.2 every asset must carry mimeType and source; 0.1 manifests do not have them. 0.3 only adds optional fields (canvas.backdrop, items[].motion, look, subtitle, titleCard, generator.transition) and the transition type rotate. 0.4 only adds optional fields for mixing sound (videoVolume, bgm.duck, items[].muted). 0.5 adds optional per-page caption (pages[].caption), reserves bgm.start for a later music offset, and allows aspectRatio 1:1 and 4:3 for a later canvas size. 0.6 adds optional bgm.tracks for sequential multi-track background music; single-track packages may still be written as 0.5.",
   "type": "object",
   "required": ["formatVersion", "id", "title", "createdAt", "canvas", "duration", "assets", "pages"],
   "properties": {
@@ -47,7 +47,19 @@
         "fadeIn": { "type": "number", "minimum": 0 },
         "fadeOut": { "type": "number", "minimum": 0 },
         "duck": { "type": "number", "minimum": 0, "maximum": 1 },
-        "start": { "type": "number", "minimum": 0 }
+        "start": { "type": "number", "minimum": 0 },
+        "tracks": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["assetId"],
+            "properties": {
+              "assetId": { "type": "string" },
+              "start": { "type": "number", "minimum": 0 }
+            }
+          }
+        }
       }
     },
     "pages": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/page" } },
@@ -66,7 +78,7 @@
       }
     }
   },
-  "if": { "properties": { "formatVersion": { "enum": ["0.2", "0.3", "0.4", "0.5"] } }, "required": ["formatVersion"] },
+  "if": { "properties": { "formatVersion": { "enum": ["0.2", "0.3", "0.4", "0.5", "0.6"] } }, "required": ["formatVersion"] },
   "then": { "properties": { "assets": { "type": "array", "items": { "type": "object", "required": ["mimeType", "source"] } } } },
   "definitions": {
     "mimeType": {
