@@ -11,6 +11,7 @@ import {Logo} from "../ui/Logo";
 import {InfoIcon} from "../ui/icons";
 import {theme} from "../ui/theme";
 import {useMatchMedia} from "../ui/useMatchMedia";
+import {findAppearancePack} from "./appearancePacks";
 import {AssetPanel, type ImportFailure} from "./AssetPanel";
 import {planPackageWithTitle, type MusicEntry} from "./buildPackage";
 import {describeBuildError, describeFileError} from "./describe";
@@ -55,6 +56,7 @@ import {
     setFitMusic,
     setLength,
     setDuckMusic,
+    setAppearance,
     setLook,
     setMusic,
     setMusicStart,
@@ -930,6 +932,12 @@ export const CreatorApp = function CreatorApp() {
             onSubtitle={(subtitle) => apply((state) => setSubtitle(state, subtitle, Date.now()))}
             onShowTitle={(show) => apply((state) => setShowTitle(state, show))}
             onAspect={(aspect) => apply((state) => setAspect(state, aspect))}
+            onAppearance={(packId) => {
+                const pack = findAppearancePack(packId);
+                if (pack) {
+                    applyFilm((state) => setAppearance(state, pack));
+                }
+            }}
             onTemplate={(templateId) => applyFilm((state) => setTemplate(state, templateId))}
             onTransition={(transition) => apply((state) => setTransition(state, transition))}
             onLook={(look) => apply((state) => setLook(state, look))}

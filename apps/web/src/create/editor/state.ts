@@ -2,6 +2,7 @@
 // 全部是纯函数：每个操作接收旧状态、返回新状态；没有变化时返回同一个对象（不产生历史）。规则见 docs/dev-0.3.0.md 3A.11。
 import {GENERATOR_LIMITS, selectByLength, trimToMusic, type AspectRatio, type LengthChoice, type Look, type TransitionChoice} from "@qyplayer/core";
 import type {MediaEntry, MusicEntry} from "../buildPackage";
+import type {AppearancePack} from "../appearancePacks";
 import {DEFAULT_BUILTIN_TRACK_ID, findBuiltinTrack} from "../builtinMusicInfo";
 import {moveItem, sortByCapturedAt} from "../files";
 import {applyTransitionToAll, autoPages, followPageOrder, reconcilePages, type EditorPage, type PageContext, type PlanningInput} from "./pages";
@@ -389,6 +390,30 @@ const sameMusic = function sameMusic(a: MusicChoice, b: MusicChoice): boolean {
 export const setMusic = function setMusic(state: EditorState, music: MusicChoice): EditorState {
     const doc = state.present.doc;
     return sameMusic(doc.music, music) ? state : commit(state, {...doc, music, ...doc.fitMusic ? {pages: null} : {}});
+};
+
+/**
+ * 一套外观：模板、整片滤镜、内置曲一步改完（docs/plan-next.md P1-1）。
+ * 用户已经导入自己的配乐时不覆盖配乐；模板变了或跟曲且配乐变了时清掉手动编排。
+ */
+export const setAppearance = function setAppearance(state: EditorState, pack: AppearancePack): EditorState {
+    const doc = state.present.doc;
+    const keepMusic = doc.music.kind === "custom";
+    const nextMusic: MusicChoice = keepMusic ? doc.music : {kind: "builtin", trackId: pack.trackId};
+    const templateChanged = doc.templateId !== pack.templateId;
+    const lookChanged = doc.look !== pack.look;
+    const musicChanged = !sameMusic(doc.music, nextMusic);
+    if (!templateChanged && !lookChanged && !musicChanged) {
+        return state;
+    }
+    const clearPages = templateChanged || (doc.fitMusic && musicChanged);
+    return commit(state, {
+        ...doc,
+        templateId: pack.templateId,
+        look: pack.look,
+        music: nextMusic,
+        ...clearPages ? {pages: null} : {},
+    });
 };
 
 const unitVolume = (value: number): number => Math.min(1, Math.max(0, value));

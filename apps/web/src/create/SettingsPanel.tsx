@@ -3,6 +3,7 @@ import {createUseStyles} from "react-jss";
 import {LENGTH_MIN_MEDIA, MINUTE_LENGTHS, MINUTE_OF, TEMPLATES, estimateFilmSeconds, isMinuteLength, minuteSeconds, targetCount, type AspectRatio, type LengthChoice} from "@qyplayer/core";
 import {useI18n} from "../i18n";
 import {theme} from "../ui/theme";
+import {APPEARANCE_PACKS, matchingAppearanceId, musicKeptForAppearance} from "./appearancePacks";
 import type {MusicEntry} from "./buildPackage";
 import {BUILTIN_TRACKS, findBuiltinTrack} from "./builtinMusicInfo";
 import {maxMusicStart, type AspectChoice, type EditorDoc, type LookSetting, type MusicChoice, type TransitionSetting} from "./editor/state";
@@ -102,6 +103,7 @@ interface SettingsPanelProps {
     onSubtitle: (subtitle: string) => void;
     onShowTitle: (show: boolean) => void;
     onAspect: (aspect: AspectChoice) => void;
+    onAppearance: (packId: string) => void;
     onTemplate: (templateId: string) => void;
     onTransition: (transition: TransitionSetting) => void;
     onLook: (look: LookSetting) => void;
@@ -119,7 +121,7 @@ interface SettingsPanelProps {
 
 /** 设置面板（3A.9）：标题、比例、模板、转场、配乐、换一版 */
 // eslint-disable-next-line @stylistic/max-len
-export const SettingsPanel = function SettingsPanel({doc, resolvedAspect, disabled, hasVideoSound, customMusic, placeholderTitle, transcode, onTranscode, onTitle, onSubtitle, onShowTitle, onAspect, onTemplate, onTransition, onLook, onLength, onFitMusic, onMusic, onMusicVolume, onMusicStart, onVideoVolume, onDuckMusic, onPickMusic, onReroll}: SettingsPanelProps) {
+export const SettingsPanel = function SettingsPanel({doc, resolvedAspect, disabled, hasVideoSound, customMusic, placeholderTitle, transcode, onTranscode, onTitle, onSubtitle, onShowTitle, onAspect, onAppearance, onTemplate, onTransition, onLook, onLength, onFitMusic, onMusic, onMusicVolume, onMusicStart, onVideoVolume, onDuckMusic, onPickMusic, onReroll}: SettingsPanelProps) {
     const classes = useStyles();
     const {lang, t} = useI18n();
     const ratioName = resolvedAspect === "16:9"
@@ -175,6 +177,8 @@ export const SettingsPanel = function SettingsPanel({doc, resolvedAspect, disabl
     const lengthShortfall = askedSeconds !== null && filledSeconds + 2 < askedSeconds;
     const preview = useTrackPreview();
     const pickedCustom = doc.music.kind === "custom" ? doc.music.entry : customMusic;
+    const keepCustomMusic = musicKeptForAppearance(doc.music);
+    const selectedAppearance = matchingAppearanceId(doc);
     const builtin = doc.music.kind === "builtin" ? findBuiltinTrack(doc.music.trackId) : undefined;
     const musicDuration = doc.music.kind === "custom"
         ? doc.music.entry.duration
@@ -220,6 +224,29 @@ export const SettingsPanel = function SettingsPanel({doc, resolvedAspect, disabl
                             <input type="radio" name="qy-aspect" checked={doc.aspect === option.value} disabled={disabled} onChange={() => onAspect(option.value)} />
                             {" "}
                             {option.label}
+                        </label>
+                    ))}
+                </div>
+            </fieldset>
+
+            <fieldset className={classes.section}>
+                <legend className={classes.legend}>{t("makerAppearance")}</legend>
+                <p className={classes.hint}>{t("makerAppearanceHint")}</p>
+                {keepCustomMusic && <p className={classes.hint}>{t("makerAppearanceCustomMusic")}</p>}
+                <div className={classes.choices}>
+                    {APPEARANCE_PACKS.map((pack) => (
+                        <label key={pack.id} className={`${classes.card} ${selectedAppearance === pack.id ? classes.cardOn : ""}`}>
+                            <input
+                                type="radio"
+                                name="qy-appearance"
+                                checked={selectedAppearance === pack.id}
+                                disabled={disabled}
+                                onChange={() => onAppearance(pack.id)}
+                            />
+                            <span className={classes.cardText}>
+                                <span className={classes.cardName}>{pack.name[lang]}</span>
+                                <span className={classes.hint}>{pack.description[lang]}</span>
+                            </span>
                         </label>
                     ))}
                 </div>

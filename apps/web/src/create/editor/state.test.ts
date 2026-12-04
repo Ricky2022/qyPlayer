@@ -1,4 +1,5 @@
 import {describe, expect, it} from "vitest";
+import {APPEARANCE_PACKS} from "../appearancePacks";
 import {DEFAULT_BUILTIN_TRACK_ID} from "../builtinMusicInfo";
 import {
     MAX_HISTORY,
@@ -24,6 +25,7 @@ import {
     coverAfterSplit,
     maxMusicStart,
     setAdopted,
+    setAppearance,
     setCoverPageIndex,
     setFitMusic,
     setMusic,
@@ -151,6 +153,46 @@ describe("编辑状态：设置", () => {
             duckMusic: true,
             coverPageIndex: null,
         });
+    });
+
+    it("一套外观一步改模板、滤镜和内置曲；撤销一次三项都回去；自定义配乐不覆盖", () => {
+        const before = APPEARANCE_PACKS.find((pack) => pack.id === "fresh")!;
+        const after = APPEARANCE_PACKS.find((pack) => pack.id === "serene")!;
+        let state = setAppearance(withPhotos("a"), before);
+        expect(currentDoc(state)).toMatchObject({
+            templateId: before.templateId,
+            look: before.look,
+            music: {kind: "builtin", trackId: before.trackId},
+        });
+        const snapshot = currentDoc(state);
+        state = setAppearance(state, after);
+        expect(currentDoc(state)).toMatchObject({
+            templateId: after.templateId,
+            look: after.look,
+            music: {kind: "builtin", trackId: after.trackId},
+        });
+        state = undo(state);
+        expect(currentDoc(state)).toMatchObject({
+            templateId: snapshot.templateId,
+            look: snapshot.look,
+            music: snapshot.music,
+        });
+        expect(setAppearance(state, before)).toBe(state);
+
+        const custom = {
+            blob: new Blob(["x"], {type: "audio/mpeg"}),
+            mimeType: "audio/mpeg",
+            duration: 12,
+            title: "mine.mp3",
+        };
+        state = setMusic(state, {kind: "custom", entry: custom});
+        const withCustom = setAppearance(state, after);
+        expect(currentDoc(withCustom)).toMatchObject({
+            templateId: after.templateId,
+            look: after.look,
+            music: {kind: "custom", entry: custom},
+        });
+        expect(currentDoc(withCustom).music).toBe(currentDoc(state).music);
     });
 
     it("拖动同一个音量滑块，1 秒内合并成一步；换一个滑块或间隔更久则另起一步", () => {

@@ -23,6 +23,7 @@ import {
     type PlanningInput,
 } from "./pages";
 import {buildOptionsOf} from "./preview";
+import {APPEARANCE_PACKS} from "../appearancePacks";
 import {filmState, photo} from "./testFixtures";
 import {
     TWEAK_MERGE_MS,
@@ -36,6 +37,7 @@ import {
     removePage,
     resetPages,
     selectedMedia,
+    setAppearance,
     setAspect,
     setLength,
     setLook,
@@ -298,6 +300,7 @@ describe("编辑状态：单页编辑", () => {
         expect(currentDoc(setSeed(edited, 999)).pages).toBeNull();
         expect(currentDoc(setLength(edited, "short")).pages).toBeNull();
         expect(currentDoc(moveMedia(edited, 0, 2)).pages).toBeNull();
+        expect(currentDoc(setAppearance(edited, APPEARANCE_PACKS.find((pack) => pack.id === "lyrical")!)).pages).toBeNull();
         // 拍摄时间排序：当前素材列表已经不是拍摄时间顺序时才有变化
         const unsorted = editPages(filmState(), (p) => movePage(p, 0, 3));
         expect(currentDoc(sortMediaByCapturedAt(unsorted)).pages).toBeNull();
@@ -308,6 +311,10 @@ describe("编辑状态：单页编辑", () => {
         const pages = currentDoc(edited).pages;
         expect(currentDoc(setAspect(edited, "9:16")).pages).toBe(pages);
         expect(currentDoc(setLook(edited, "warm")).pages).toBe(pages);
+        // 同一模板只换滤镜和曲时，一套外观也不清手动编排
+        const sameTemplate = APPEARANCE_PACKS.find((pack) => pack.templateId === currentDoc(edited).templateId && pack.id !== "fresh")
+            ?? APPEARANCE_PACKS.find((pack) => pack.templateId === currentDoc(edited).templateId)!;
+        expect(currentDoc(setAppearance(edited, sameTemplate)).pages).toBe(pages);
     });
 
     it("全片转场：固定类型覆盖各页，选回“跟随模板”不改", () => {
