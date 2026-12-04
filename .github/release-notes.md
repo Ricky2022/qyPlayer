@@ -1,3 +1,21 @@
+## 青云播放器 0.6.6 / qyPlayer 0.6.6
+
+### 中文
+
+0.6.6 汇总制作器 P1-1 / P1-2 / P1-3：一套外观、按拍摄日期填写说明、多首配乐顺序播放。单首配乐的包格式仍是 0.5；写出多首播放列表时包格式升为 0.6，旧播放器会提示版本不支持。
+
+- P1-1 一套外观：设置里可选一套外观，同时换风格模板、整片滤镜和一首内置配乐。已经导入自己的配乐文件时，只改模板和滤镜，不覆盖配乐。
+- P1-2 按拍摄日期填写说明：给还没有说明的页填上该页主要素材的拍摄日期（`YYYY-MM-DD`）。已有文字的页不改；没有拍摄时间的页跳过。
+- P1-3 多首配乐顺序播放：可按顺序接多段本地音乐；播完一段接下一段，整表可循环；每段有自己的起点。只选一首时行为与包格式与 0.5 一致。
+
+### English
+
+0.6.6 ships creator P1-1 / P1-2 / P1-3: one look, captions from capture dates, and a multi-track playlist. Single-track packages stay format 0.5; writing more than one track raises the package format to 0.6, and older players ask you to upgrade.
+
+- P1-1 One look: pick a look in settings to change the style template, whole-film filter and one built-in track together. If you already imported your own music file, only the template and filter change.
+- P1-2 Captions from capture dates: fill empty page captions with the main asset’s capture date (`YYYY-MM-DD`). Pages that already have text are left alone; pages without a capture time are skipped.
+- P1-3 Multi-track playlist: play several local tracks in order; when one ends the next starts, and the whole list can loop; each track has its own start offset. With a single track, behavior and package format stay the same as 0.5.
+
 ## 青云播放器 0.6.3 / qyPlayer 0.6.3
 
 ### 中文
@@ -104,15 +122,15 @@
 
 | 文件 / File | 说明 / Description |
 | --- | --- |
-| `qyPlayer-0.6.3-Setup-x64.exe` | 播放器安装包，装好后双击 .qyp 文件即可播放 / Player installer |
-| `qyPlayer-0.6.3-x64-portable.zip` | 播放器免安装版，解压后运行 `qyPlayer.exe` / Player, portable |
-| `qyMaker-0.6.3-Setup-x64.exe` | 制作器安装包 / Creator installer |
-| `qyMaker-0.6.3-x64-portable.zip` | 制作器免安装版，解压后运行 `qyMaker.exe` / Creator, portable |
-| `qyPlayer-0.6.3-x86_64.AppImage` | Linux 播放器 AppImage / Linux player AppImage |
-| `qyPlayer-0.6.3-amd64.deb` | Linux 播放器 deb / Linux player .deb |
-| `qyMaker-0.6.3-x86_64.AppImage` | Linux 制作器 AppImage / Linux creator AppImage |
-| `qyMaker-0.6.3-amd64.deb` | Linux 制作器 deb / Linux creator .deb |
-| `qyPlayer-0.6.3-android-arm64.apk` | Android 播放器，Android 10 及以上、arm64 / Android player, Android 10+ on arm64 |
+| `qyPlayer-0.6.6-Setup-x64.exe` | 播放器安装包，装好后双击 .qyp 文件即可播放 / Player installer |
+| `qyPlayer-0.6.6-x64-portable.zip` | 播放器免安装版，解压后运行 `qyPlayer.exe` / Player, portable |
+| `qyMaker-0.6.6-Setup-x64.exe` | 制作器安装包 / Creator installer |
+| `qyMaker-0.6.6-x64-portable.zip` | 制作器免安装版，解压后运行 `qyMaker.exe` / Creator, portable |
+| `qyPlayer-0.6.6-x86_64.AppImage` | Linux 播放器 AppImage / Linux player AppImage |
+| `qyPlayer-0.6.6-amd64.deb` | Linux 播放器 deb / Linux player .deb |
+| `qyMaker-0.6.6-x86_64.AppImage` | Linux 制作器 AppImage / Linux creator AppImage |
+| `qyMaker-0.6.6-amd64.deb` | Linux 制作器 deb / Linux creator .deb |
+| `qyPlayer-0.6.6-android-arm64.apk` | Android 播放器，Android 10 及以上、arm64 / Android player, Android 10+ on arm64 |
 
 系统要求：Windows 10 / 11（64 位）；Linux x86_64（需 WebKitGTK 4.1）；Android 10 及以上（arm64），系统的 Android System WebView 80 及以上。
 Requires Windows 10 / 11 (64-bit), Linux x86_64 with WebKitGTK 4.1, or Android 10 and later on arm64 with Android System WebView 80 or later.
