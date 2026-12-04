@@ -1,12 +1,12 @@
 // 打开已有 .qyp 时，把包还原成可编辑的内容（规则见 docs/dev-0.3.0.md 3A.5）。
-import {KNOWN_LOOKS, TEMPLATES, TRANSITION_CHOICES, planProblems, videoVolumeOf, type Asset, type Manifest, type PagePlan} from "@qyplayer/core";
+import {bgmTracksOf, KNOWN_LOOKS, TEMPLATES, TRANSITION_CHOICES, planProblems, videoVolumeOf, type Asset, type Manifest, type PagePlan} from "@qyplayer/core";
 import {mimeForPath, type OpenedPackage} from "@qyplayer/qyp";
 import type {MusicEntry} from "../buildPackage";
 import {codecMimeWithLevel, patchAvcLevel} from "../transcode/avcLevel";
 import {VIDEO_BITRATE, VIDEO_MAX_FPS} from "../transcode/size";
 import {BUILTIN_TRACKS, type BuiltinTrack} from "../builtinMusicInfo";
 import {pagesFromPlan, type EditorPage} from "./pages";
-import type {EditorContent, EditorMediaInput, MusicChoice} from "./state";
+import type {EditorContent, EditorMediaInput, ExtraMusicTrack, MusicChoice, MusicTrackRef} from "./state";
 
 /** 本工具生成的包在清单里写的生成器名字 */
 export const GENERATOR_NAME = "qyPlayer web";
@@ -59,15 +59,11 @@ const isCc0 = function isCc0(license: string | undefined): boolean {
     return license?.replace(/[^a-z0-9]/gi, "").toLowerCase() === "cc010";
 };
 
-const restoreMusic = async function restoreMusic(opened: OpenedPackage, tracks: readonly BuiltinTrack[]): Promise<MusicChoice> {
-    const manifest = opened.manifest;
-    if (!manifest.bgm) {
-        return {kind: "none"};
-    }
-    const asset = manifest.assets.find((a) => a.id === manifest.bgm?.assetId);
-    if (!asset) {
-        return {kind: "none"};
-    }
+const restoreTrackRef = async function restoreTrackRef(
+    opened: OpenedPackage,
+    asset: Asset,
+    tracks: readonly BuiltinTrack[],
+): Promise<MusicTrackRef> {
     const builtin = isCc0(asset.license) && tracks.find((track) => track.titleEn === asset.title || track.title === asset.title);
     // eslint-disable-next-line @typescript-eslint/strict-boolean-expressions
     if (builtin) {
@@ -83,6 +79,44 @@ const restoreMusic = async function restoreMusic(opened: OpenedPackage, tracks: 
         ...asset.license !== undefined && {license: asset.license},
     };
     return {kind: "custom", entry};
+};
+
+const restoreMusic = async function restoreMusic(
+    opened: OpenedPackage,
+    tracks: readonly BuiltinTrack[],
+): Promise<{
+    music: MusicChoice;
+    musicStart: number;
+    extraMusic: ExtraMusicTrack[];
+}> {
+    const manifest = opened.manifest;
+    if (!manifest.bgm) {
+        return {music: {kind: "none"}, musicStart: 0, extraMusic: []};
+    }
+    const bgmTracks = bgmTracksOf(manifest.bgm);
+    const resolved: {
+        track: MusicTrackRef;
+        start: number;
+    }[] = [];
+    for (const item of bgmTracks) {
+        const asset = manifest.assets.find((a) => a.id === item.assetId);
+        if (!asset) {
+            continue;
+        }
+        resolved.push({
+            track: await restoreTrackRef(opened, asset, tracks),
+            start: item.start ?? (resolved.length === 0 ? manifest.bgm.start ?? 0 : 0),
+        });
+    }
+    if (resolved.length === 0) {
+        return {music: {kind: "none"}, musicStart: 0, extraMusic: []};
+    }
+    const [first, ...rest] = resolved;
+    return {
+        music: first!.track,
+        musicStart: first!.start,
+        extraMusic: rest,
+    };
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -166,7 +200,6 @@ export const restorePackage = async function restorePackage(opened: OpenedPackag
             showTitle: manifest.titleCard !== undefined,
             look: KNOWN_LOOKS.find((look) => look === manifest.look) ?? "original",
             musicVolume: manifest.bgm?.volume ?? 1,
-            musicStart: manifest.bgm?.start ?? 0,
             fitMusic: false,
             videoVolume: videoVolumeOf(manifest),
             // 旧包没有 duck：按新影片的默认打开压低；写过 duck 的包按它是否小于 1
@@ -179,7 +212,7 @@ export const restorePackage = async function restorePackage(opened: OpenedPackag
                     : null;
             })(),
             pages,
-            music: await restoreMusic(opened, options.builtinTracks ?? BUILTIN_TRACKS),
+            ...await restoreMusic(opened, options.builtinTracks ?? BUILTIN_TRACKS),
         },
         layoutMayDiffer: pages === null && (generator?.name !== GENERATOR_NAME || !Number.isInteger(generator?.seed)),
     };

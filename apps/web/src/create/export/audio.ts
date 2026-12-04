@@ -1,7 +1,8 @@
 // 导出的音频混合（docs/dev-0.6.0.md 1.4）：用 OfflineAudioContext 混成 48 kHz 立体声。
 // 有背景音乐就混背景音乐；整片原声音量大于 0 就混视频原声，两路可以同时存在（与播放一致）。
 // 整部影片按 10 秒一段分别渲染，每段渲染完交给编码器就释放，内存不随影片变长。
-import {videoVolumeOf, type Asset, type Manifest} from "@qyplayer/core";
+// 多首配乐时按 bgmPlaybackAt 同一套接力规则分段排程（docs/dev-0.6.6.md）。
+import {bgmPlaybackAt, bgmTracksOf, videoVolumeOf, type Asset, type Manifest} from "@qyplayer/core";
 import {ALL_FORMATS, AudioBufferSink, BlobSource, Input} from "mediabunny";
 import {AUDIO_WINDOW_SECONDS, EXPORT_SAMPLE_RATE, bgmDuckCurve, bgmGainCurve, pageGainCurve, type GainPoint} from "./spec";
 
@@ -54,21 +55,23 @@ interface ClipSource {
 export const createAudioMixer = function createAudioMixer(manifest: Manifest, readBlob: (path: string) => Promise<Blob>): AudioMixer {
     const totalSamples = Math.max(1, Math.ceil((manifest.duration * EXPORT_SAMPLE_RATE) - 1e-6));
     const assets = new Map<string, Asset>(manifest.assets.map((a) => [a.id, a]));
-    let music: AudioBuffer | undefined;
+    const musicBuffers = new Map<string, AudioBuffer>();
     /** 视频素材的音频读取器；null 表示这个视频没有能解码的音轨 */
     const clips = new Map<string, ClipSource | null>();
 
-    const loadMusic = async (): Promise<AudioBuffer> => {
-        if (music) {
-            return music;
+    const loadMusic = async (assetId: string): Promise<AudioBuffer> => {
+        const cached = musicBuffers.get(assetId);
+        if (cached) {
+            return cached;
         }
-        const asset = manifest.bgm && assets.get(manifest.bgm.assetId);
+        const asset = assets.get(assetId);
         if (!asset) {
             throw new Error("export: the background music is missing");
         }
         const bytes = await (await readBlob(asset.src)).arrayBuffer();
-        music = await new OfflineAudioContext(2, 1, EXPORT_SAMPLE_RATE).decodeAudioData(bytes);
-        return music;
+        const buffer = await new OfflineAudioContext(2, 1, EXPORT_SAMPLE_RATE).decodeAudioData(bytes);
+        musicBuffers.set(assetId, buffer);
+        return buffer;
     };
 
     const clipSource = async (asset: Asset): Promise<ClipSource | null> => {
@@ -86,12 +89,13 @@ export const createAudioMixer = function createAudioMixer(manifest: Manifest, re
         return entry;
     };
 
-    const mixMusic = async (ctx: OfflineAudioContext, from: number, to: number): Promise<void> => {
+    /** 单首：与旧逻辑相同，整窗一条 BufferSource */
+    const mixMusicSingle = async (ctx: OfflineAudioContext, from: number, to: number): Promise<void> => {
         const bgm = manifest.bgm;
         if (!bgm) {
             return;
         }
-        const buffer = await loadMusic();
+        const buffer = await loadMusic(bgm.assetId);
         const loop = bgm.loop === true;
         const offset = (bgm.start ?? 0) + from;
         if (!loop && offset >= buffer.duration) {
@@ -100,14 +104,55 @@ export const createAudioMixer = function createAudioMixer(manifest: Manifest, re
         const source = ctx.createBufferSource();
         source.buffer = buffer;
         source.loop = loop;
-        // 淡入淡出和压低各走一个增益：两条都是分段线性，相乘与播放器的 bgmGainAt 一致
         const fade = ctx.createGain();
         const duck = ctx.createGain();
         scheduleGain(fade.gain, bgmGainCurve(manifest, from, to), from);
         scheduleGain(duck.gain, bgmDuckCurve(manifest, from, to), from);
         source.connect(fade).connect(duck).connect(ctx.destination);
-        // 起点与播放器相同：位置 = start + 影片时间（循环时对曲长取模）
         source.start(0, loop ? offset % buffer.duration : offset);
+    };
+
+    /**
+     * 多首：按 bgmPlaybackAt 在窗口内找出连续同曲区间，每段单独排程。
+     * 步长取可播段长的下界，换曲点不会漏。
+     */
+    const mixMusicPlaylist = async (ctx: OfflineAudioContext, from: number, to: number): Promise<void> => {
+        const fade = ctx.createGain();
+        const duck = ctx.createGain();
+        scheduleGain(fade.gain, bgmGainCurve(manifest, from, to), from);
+        scheduleGain(duck.gain, bgmDuckCurve(manifest, from, to), from);
+        fade.connect(duck).connect(ctx.destination);
+
+        let cursor = from;
+        while (cursor < to - 1e-9) {
+            const playback = bgmPlaybackAt(manifest, cursor);
+            if (!playback) {
+                break;
+            }
+            const asset = assets.get(playback.assetId);
+            const remainInTrack = asset?.duration !== undefined
+                ? Math.max(1e-4, asset.duration - playback.position)
+                : to - cursor;
+            const spanEnd = Math.min(to, cursor + remainInTrack);
+            const buffer = await loadMusic(playback.assetId);
+            const source = ctx.createBufferSource();
+            source.buffer = buffer;
+            source.connect(fade);
+            source.start(cursor - from, playback.position, spanEnd - cursor);
+            cursor = spanEnd;
+        }
+    };
+
+    const mixMusic = async (ctx: OfflineAudioContext, from: number, to: number): Promise<void> => {
+        const bgm = manifest.bgm;
+        if (!bgm) {
+            return;
+        }
+        if (bgmTracksOf(bgm).length > 1) {
+            await mixMusicPlaylist(ctx, from, to);
+            return;
+        }
+        await mixMusicSingle(ctx, from, to);
     };
 
     const mixVideoSound = async (ctx: OfflineAudioContext, from: number, to: number): Promise<void> => {

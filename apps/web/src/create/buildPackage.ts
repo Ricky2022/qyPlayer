@@ -41,10 +41,21 @@ export interface MusicEntry {
     license?: string;
 }
 
+/** 歌单里的一首，带该段自己的起点 */
+export interface MusicPlaylistEntry {
+    entry: MusicEntry;
+    start: number;
+}
+
 export interface BuildOptions {
     /** 按列表顺序使用，不再按拍摄时间重排 */
     media: readonly MediaEntry[];
     music?: MusicEntry;
+    /**
+     * 多首顺序配乐。有则优先于 music + musicStart。
+     * 一首时仍写格式 0.5；多于一首时写格式 0.6。
+     */
+    musicPlaylist?: readonly MusicPlaylistEntry[];
     /** 缺省时按素材方向自动选择 */
     aspectRatio?: AspectRatio;
     templateId: string;
@@ -61,7 +72,7 @@ export interface BuildOptions {
     musicVolume?: number;
     /** 有声视频页上配乐的增益（0 到 1），写进 bgm.duck；缺省 1 */
     duck?: number;
-    /** 配乐起点（秒），写进 bgm.start；缺省 0 */
+    /** 第一首配乐起点（秒），写进 bgm.start；缺省 0。musicPlaylist 有值时忽略 */
     musicStart?: number;
     /** 让整片时长对齐到这个秒数。缺省时仍按模板节奏 */
     fitSeconds?: number;
@@ -143,24 +154,30 @@ export const planPackage = function planPackage(options: BuildOptions): {
     const media = options.media.map(mediaInputOf);
     const files: BlobFile[] = options.media.map((entry, index) => ({path: media[index]!.src, data: entry.blob}));
 
-    let music;
-    if (options.music) {
-        const src = `audio/bgm${extensionForMimeType(options.music.mimeType) ?? ".mp3"}`;
-        files.push({path: src, data: options.music.blob});
-        music = {
-            id: "bgm",
+    const playlist = options.musicPlaylist && options.musicPlaylist.length > 0
+        ? options.musicPlaylist
+        : options.music
+            ? [{entry: options.music, start: options.musicStart ?? 0}]
+            : [];
+    const musicInputs = playlist.map((item, index) => {
+        const entry = item.entry;
+        const id = index === 0 ? "bgm" : `bgm${index + 1}`;
+        const src = `audio/${id}${extensionForMimeType(entry.mimeType) ?? ".mp3"}`;
+        files.push({path: src, data: entry.blob});
+        const start = Math.max(0, Math.min(item.start, Math.max(0, Math.floor(entry.duration) - 1)));
+        return {
+            id,
             src,
-            mimeType: options.music.mimeType,
-            source: options.music.source ?? {mimeType: options.music.mimeType, transcoded: false},
-            duration: options.music.duration,
-            ...options.music.title !== undefined && {title: options.music.title},
-            ...options.music.license !== undefined && {license: options.music.license},
-            ...options.musicVolume !== undefined && {volume: options.musicVolume},
-            ...options.duck !== undefined && {duck: options.duck},
-            // 总是写出来：重新打开时还原；按曲长截断，至少留 1 秒可播
-            start: Math.max(0, Math.min(options.musicStart ?? 0, Math.max(0, Math.floor(options.music.duration) - 1))),
+            mimeType: entry.mimeType,
+            source: entry.source ?? {mimeType: entry.mimeType, transcoded: false},
+            duration: entry.duration,
+            ...entry.title !== undefined && {title: entry.title},
+            ...entry.license !== undefined && {license: entry.license},
+            ...index === 0 && options.musicVolume !== undefined && {volume: options.musicVolume},
+            ...index === 0 && options.duck !== undefined && {duck: options.duck},
+            start,
         };
-    }
+    });
 
     const titleGiven = options.title !== undefined;
     const title = options.title?.trim() ?? "";
@@ -199,7 +216,8 @@ export const planPackage = function planPackage(options: BuildOptions): {
         ...titleGiven && {title},
         // eslint-disable-next-line @typescript-eslint/strict-boolean-expressions
         ...options.defaultTitleWord && {defaultTitleWord: options.defaultTitleWord},
-        ...music && {music},
+        ...musicInputs.length === 1 && {music: musicInputs[0]},
+        ...musicInputs.length > 1 && {musicPlaylist: musicInputs},
         ...options.videoVolume !== undefined && {videoVolume: options.videoVolume},
         ...options.fitSeconds !== undefined && options.fitSeconds > 0 && {fitSeconds: options.fitSeconds},
         generator: {name: "qyPlayer web", version: APP_VERSION},

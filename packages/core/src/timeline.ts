@@ -1,4 +1,4 @@
-import type {Direction, Fit, Frame, Item, Manifest, Motion, Page} from "./manifest";
+import {bgmTracksOf, type Direction, type Fit, type Frame, type Item, type Manifest, type Motion, type Page} from "./manifest";
 
 /** 画布归一化坐标下的矩形：与 Frame 同义，坐标和尺寸都是画布宽高的比例 */
 export type Rect = Frame;
@@ -439,23 +439,91 @@ export const bgmGainAt = function bgmGainAt(manifest: Manifest, t: number): numb
     return manifest.bgm ? bgmFadeGainAt(manifest, t) * bgmDuckAt(manifest, t) : 0;
 };
 
-/** 背景音乐在影片时间 t 应处的音频位置（秒）。位置 = (bgm.start ?? 0) + 影片时间；循环时对曲长取模；不循环且已越过曲尾返回 null。 */
-export const bgmPositionAt = function bgmPositionAt(manifest: Manifest, t: number): number | null {
+/** 多首顺序播放时，影片时间对应到哪一段、段内哪一秒 */
+export interface BgmPlayback {
+    assetId: string;
+    position: number;
+    trackIndex: number;
+}
+
+/** 一段配乐从起点起还能播多久 */
+const trackPlayable = function trackPlayable(duration: number, start: number): number {
+    return Math.max(0, duration - Math.max(0, start));
+};
+
+/**
+ * 背景音乐在影片时间 t 应播哪一段、段内位置。
+ * 单首：与旧算法相同（start + t，loop 时对曲长取模）。
+ * 多首：按各段可播时长接力；loop 时整表循环，不循环且越出总长返回 null。
+ */
+export const bgmPlaybackAt = function bgmPlaybackAt(manifest: Manifest, t: number): BgmPlayback | null {
     const bgm = manifest.bgm;
     if (!bgm) {
         return null;
     }
-    const asset = manifest.assets.find((a) => a.id === bgm.assetId);
-    if (!asset || asset.duration === undefined) {
+    const tracks = bgmTracksOf(bgm);
+    const time = Math.min(Math.max(t, 0), manifest.duration);
+
+    if (tracks.length === 1) {
+        const track = tracks[0]!;
+        const asset = manifest.assets.find((a) => a.id === track.assetId);
+        if (!asset || asset.duration === undefined) {
+            return null;
+        }
+        const start = track.start ?? bgm.start ?? 0;
+        const position = start + time;
+        // eslint-disable-next-line @typescript-eslint/strict-boolean-expressions
+        if (bgm.loop) {
+            return {assetId: track.assetId, position: position % asset.duration, trackIndex: 0};
+        }
+        return position < asset.duration ? {assetId: track.assetId, position, trackIndex: 0} : null;
+    }
+
+    const segments: {
+        assetId: string;
+        start: number;
+        playable: number;
+        duration: number;
+    }[] = [];
+    for (const track of tracks) {
+        const asset = manifest.assets.find((a) => a.id === track.assetId);
+        if (!asset || asset.duration === undefined) {
+            return null;
+        }
+        const start = track.start ?? 0;
+        const playable = trackPlayable(asset.duration, start);
+        if (playable <= 0) {
+            continue;
+        }
+        segments.push({assetId: track.assetId, start, playable, duration: asset.duration});
+    }
+    if (segments.length === 0) {
         return null;
     }
-    const time = Math.min(Math.max(t, 0), manifest.duration);
-    const position = (bgm.start ?? 0) + time;
+    const total = segments.reduce((sum, segment) => sum + segment.playable, 0);
+    let offset = time;
     // eslint-disable-next-line @typescript-eslint/strict-boolean-expressions
     if (bgm.loop) {
-        return position % asset.duration;
+        offset = offset % total;
+    } else if (offset >= total) {
+        return null;
     }
-    return position < asset.duration ? position : null;
+    let cursor = 0;
+    for (let index = 0; index < segments.length; index++) {
+        const segment = segments[index]!;
+        if (offset < cursor + segment.playable) {
+            const position = segment.start + (offset - cursor);
+            return {assetId: segment.assetId, position, trackIndex: index};
+        }
+        cursor += segment.playable;
+    }
+    const last = segments[segments.length - 1]!;
+    return {assetId: last.assetId, position: last.start + last.playable - 1e-6, trackIndex: segments.length - 1};
+};
+
+/** 背景音乐在影片时间 t 应处的音频位置（秒）。多首时是当前段内位置；需要知道哪一首时用 bgmPlaybackAt。 */
+export const bgmPositionAt = function bgmPositionAt(manifest: Manifest, t: number): number | null {
+    return bgmPlaybackAt(manifest, t)?.position ?? null;
 };
 
 /** 视频原声每页开头淡入、结尾淡出的时长（秒，docs/dev-0.3.0.md T-21） */

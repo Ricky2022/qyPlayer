@@ -5,6 +5,7 @@ import {
     MAX_HISTORY,
     TWEAK_MERGE_MS,
     addMedia,
+    appendMusicTrack,
     canRedo,
     canUndo,
     createEditor,
@@ -14,9 +15,11 @@ import {
     loadEditor,
     markSaved,
     moveMedia,
+    musicPlaylistOf,
     redo,
     referencedBlobs,
     removeMedia,
+    removeMusicAt,
     resetEditor,
     setAspect,
     setDuckMusic,
@@ -147,10 +150,11 @@ describe("编辑状态：设置", () => {
         expect(state.present.id).toBe(base.present.id);
     });
 
-    it("新建时原声开着、配乐音量 100%、起点 0、自动压低配乐、封面默认", () => {
+    it("新建时原声开着、配乐音量 100%、起点 0、没有追加曲、自动压低配乐、封面默认", () => {
         expect(currentDoc(fresh())).toMatchObject({
             musicVolume: 1,
             musicStart: 0,
+            extraMusic: [],
             videoVolume: 1,
             duckMusic: true,
             coverPageIndex: null,
@@ -278,6 +282,21 @@ describe("编辑状态：设置", () => {
         const state = setMusic(fresh(), {kind: "custom", entry});
         expect(setMusic(state, {kind: "custom", entry})).toBe(state);
         expect(setMusic(state, {kind: "custom", entry: {...entry}})).not.toBe(state);
+    });
+
+    it("可追加多首顺序配乐；移除后回到单首或不用；换单曲会清空追加", () => {
+        let state = setMusic(fresh(), {kind: "builtin", trackId: "goldberg-aria"});
+        state = appendMusicTrack(state, {kind: "builtin", trackId: "goldberg-var1"});
+        state = appendMusicTrack(state, {kind: "builtin", trackId: "goldberg-var3"}, 3);
+        expect(musicPlaylistOf(currentDoc(state))).toEqual([
+            {track: {kind: "builtin", trackId: "goldberg-aria"}, start: 0},
+            {track: {kind: "builtin", trackId: "goldberg-var1"}, start: 0},
+            {track: {kind: "builtin", trackId: "goldberg-var3"}, start: 3},
+        ]);
+        state = removeMusicAt(state, 1);
+        expect(musicPlaylistOf(currentDoc(state))).toHaveLength(2);
+        state = setMusic(state, {kind: "builtin", trackId: "goldberg-aria"});
+        expect(currentDoc(state).extraMusic).toEqual([]);
     });
 });
 
@@ -431,6 +450,7 @@ describe("编辑状态：撤销和重做", () => {
             "aspect",
             "coverPageIndex",
             "duckMusic",
+            "extraMusic",
             "fitMusic",
             "length",
             "look",
@@ -512,6 +532,7 @@ describe("编辑状态：新建和打开", () => {
             music: {kind: "none"},
             musicVolume: 1,
             musicStart: 0,
+            extraMusic: [],
             fitMusic: false,
             videoVolume: 0.4,
             duckMusic: false,

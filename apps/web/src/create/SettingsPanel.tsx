@@ -6,7 +6,7 @@ import {theme} from "../ui/theme";
 import {APPEARANCE_PACKS, matchingAppearanceId, musicKeptForAppearance} from "./appearancePacks";
 import type {MusicEntry} from "./buildPackage";
 import {BUILTIN_TRACKS, findBuiltinTrack} from "./builtinMusicInfo";
-import {maxMusicStart, type AspectChoice, type EditorDoc, type LookSetting, type MusicChoice, type TransitionSetting} from "./editor/state";
+import {maxMusicStart, musicPlaylistOf, type AspectChoice, type EditorDoc, type LookSetting, type MusicChoice, type MusicTrackRef, type TransitionSetting} from "./editor/state";
 import type {TranscodeNote} from "./environment";
 import {formatDuration} from "./files";
 import {MUSIC_START_PREVIEW_ID, useTrackPreview} from "./useTrackPreview";
@@ -110,12 +110,18 @@ interface SettingsPanelProps {
     onLength: (length: LengthChoice) => void;
     onFitMusic: (fit: boolean) => void;
     onMusic: (music: MusicChoice) => void;
+    /** 把一首加到播放顺序末尾 */
+    onAppendMusic: (track: MusicTrackRef) => void;
+    onRemoveMusicAt: (index: number) => void;
     onMusicVolume: (volume: number, at: number) => void;
-    /** duration 是当前配乐时长，用于限制起点上限 */
+    /** duration 是第一首配乐时长，用于限制起点上限 */
     onMusicStart: (seconds: number, at: number, duration: number) => void;
+    onMusicStartAt: (index: number, seconds: number, at: number, duration: number) => void;
     onVideoVolume: (volume: number, at: number) => void;
     onDuckMusic: (duck: boolean) => void;
     onPickMusic: () => void;
+    /** 导入文件并追加为下一首 */
+    onPickMusicAppend: () => void;
     onReroll: () => void;
     /** 给还没有说明的页填上拍摄日期 */
     onFillCaptions: () => void;
@@ -123,7 +129,7 @@ interface SettingsPanelProps {
 
 /** 设置面板（3A.9）：标题、比例、模板、转场、配乐、换一版 */
 // eslint-disable-next-line @stylistic/max-len
-export const SettingsPanel = function SettingsPanel({doc, resolvedAspect, disabled, hasVideoSound, customMusic, placeholderTitle, transcode, onTranscode, onTitle, onSubtitle, onShowTitle, onAspect, onAppearance, onTemplate, onTransition, onLook, onLength, onFitMusic, onMusic, onMusicVolume, onMusicStart, onVideoVolume, onDuckMusic, onPickMusic, onReroll, onFillCaptions}: SettingsPanelProps) {
+export const SettingsPanel = function SettingsPanel({doc, resolvedAspect, disabled, hasVideoSound, customMusic, placeholderTitle, transcode, onTranscode, onTitle, onSubtitle, onShowTitle, onAspect, onAppearance, onTemplate, onTransition, onLook, onLength, onFitMusic, onMusic, onAppendMusic, onRemoveMusicAt, onMusicVolume, onMusicStart, onMusicStartAt, onVideoVolume, onDuckMusic, onPickMusic, onPickMusicAppend, onReroll, onFillCaptions}: SettingsPanelProps) {
     const classes = useStyles();
     const {lang, t} = useI18n();
     const ratioName = resolvedAspect === "16:9"
@@ -181,23 +187,36 @@ export const SettingsPanel = function SettingsPanel({doc, resolvedAspect, disabl
     const pickedCustom = doc.music.kind === "custom" ? doc.music.entry : customMusic;
     const keepCustomMusic = musicKeptForAppearance(doc.music);
     const selectedAppearance = matchingAppearanceId(doc);
-    const builtin = doc.music.kind === "builtin" ? findBuiltinTrack(doc.music.trackId) : undefined;
-    const musicDuration = doc.music.kind === "custom"
-        ? doc.music.entry.duration
-        : builtin?.duration ?? 0;
-    const startMax = maxMusicStart(musicDuration);
-    const startValue = Math.min(doc.musicStart, startMax);
+    const playlist = musicPlaylistOf(doc);
     const customPreviewUrl = useMemo(() => pickedCustom ? URL.createObjectURL(pickedCustom.blob) : null, [pickedCustom]);
     useEffect(() => () => {
         if (customPreviewUrl !== null) {
             URL.revokeObjectURL(customPreviewUrl);
         }
     }, [customPreviewUrl]);
-    const startPreviewUrl = doc.music.kind === "custom"
-        ? customPreviewUrl
-        : builtin !== undefined
-            ? new URL(builtin.path, document.baseURI).href
-            : null;
+    const trackTitle = (track: MusicTrackRef): string => {
+        if (track.kind === "custom") {
+            return track.entry.title ?? t("makerMusicCustom");
+        }
+        const info = findBuiltinTrack(track.trackId);
+        if (!info) {
+            return track.trackId;
+        }
+        return lang === "zh" ? info.title : info.titleEn;
+    };
+    const trackDuration = (track: MusicTrackRef): number => {
+        if (track.kind === "custom") {
+            return track.entry.duration;
+        }
+        return findBuiltinTrack(track.trackId)?.duration ?? 0;
+    };
+    const trackPreviewUrl = (track: MusicTrackRef): string | null => {
+        if (track.kind === "custom") {
+            return customPreviewUrl;
+        }
+        const info = findBuiltinTrack(track.trackId);
+        return info ? new URL(info.path, document.baseURI).href : null;
+    };
     const startPreviewing = preview.playing === MUSIC_START_PREVIEW_ID;
 
     return (
@@ -335,13 +354,14 @@ export const SettingsPanel = function SettingsPanel({doc, resolvedAspect, disabl
                     {BUILTIN_TRACKS.map((track) => {
                         const name = lang === "zh" ? track.title : track.titleEn;
                         const isPlaying = preview.playing === track.id;
+                        const sole = doc.music.kind === "builtin" && doc.music.trackId === track.id && doc.extraMusic.length === 0;
                         return (
                             <div key={track.id} className={classes.track}>
                                 <label className={classes.trackLabel}>
                                     <input
                                         type="radio"
                                         name="qy-music"
-                                        checked={doc.music.kind === "builtin" && doc.music.trackId === track.id}
+                                        checked={sole}
                                         disabled={disabled}
                                         onChange={() => onMusic({kind: "builtin", trackId: track.id})}
                                     />
@@ -361,6 +381,16 @@ export const SettingsPanel = function SettingsPanel({doc, resolvedAspect, disabl
                                 >
                                     {t(isPlaying ? "musicPreviewStop" : "musicPreview")}
                                 </button>
+                                {doc.music.kind !== "none" && (
+                                    <button
+                                        className={classes.small}
+                                        disabled={disabled}
+                                        aria-label={t("makerMusicAddNextAria", {title: name})}
+                                        onClick={() => onAppendMusic({kind: "builtin", trackId: track.id})}
+                                    >
+                                        {t("makerMusicAddNext")}
+                                    </button>
+                                )}
                             </div>
                         );
                     })}
@@ -369,7 +399,7 @@ export const SettingsPanel = function SettingsPanel({doc, resolvedAspect, disabl
                         <input
                             type="radio"
                             name="qy-music"
-                            checked={doc.music.kind === "custom"}
+                            checked={doc.music.kind === "custom" && doc.extraMusic.length === 0}
                             disabled={disabled || !pickedCustom}
                             onChange={() => pickedCustom && onMusic({kind: "custom", entry: pickedCustom})}
                         />
@@ -379,11 +409,86 @@ export const SettingsPanel = function SettingsPanel({doc, resolvedAspect, disabl
                             {pickedCustom ? t("makerMusicCustomPicked", {title: pickedCustom.title ?? "", duration: formatDuration(pickedCustom.duration)}) : ""}
                         </span>
                     </label>
-                    <div>
+                    <div className={classes.track}>
                         <button className={classes.button} disabled={disabled} onClick={onPickMusic}>
                             {t("makerPickMusic")}
                         </button>
+                        {doc.music.kind !== "none" && (
+                            <button className={classes.button} disabled={disabled} onClick={onPickMusicAppend}>
+                                {t("makerMusicAppendFile")}
+                            </button>
+                        )}
                     </div>
+                    {playlist.length > 0 && (
+                        <>
+                            <p className={classes.label}>{t("makerMusicPlaylist")}</p>
+                            <p className={classes.hint}>{t("makerMusicPlaylistHint")}</p>
+                            {playlist.map((item, index) => {
+                                const duration = trackDuration(item.track);
+                                const startMax = maxMusicStart(duration);
+                                const startValue = Math.min(item.start, startMax);
+                                const previewUrl = trackPreviewUrl(item.track);
+                                return (
+                                    <div key={`${index}-${item.track.kind === "builtin" ? item.track.trackId : "custom"}`} className={classes.choices}>
+                                        <div className={classes.track}>
+                                            <span className={classes.trackLabel}>
+                                                {t("makerMusicTrackN", {n: index + 1, title: trackTitle(item.track)})}
+                                            </span>
+                                            <button
+                                                className={classes.small}
+                                                disabled={disabled}
+                                                aria-label={t("makerMusicRemoveAria", {n: index + 1})}
+                                                onClick={() => onRemoveMusicAt(index)}
+                                            >
+                                                {t("makerMusicRemove")}
+                                            </button>
+                                        </div>
+                                        {duration > 0 && (
+                                            <>
+                                                <label className={classes.sliderRow} htmlFor={`qy-music-start-${index}`}>
+                                                    {t("makerMusicStart")}
+                                                    <input
+                                                        id={`qy-music-start-${index}`}
+                                                        className={classes.slider}
+                                                        type="range"
+                                                        min={0}
+                                                        max={startMax}
+                                                        step={1}
+                                                        value={startValue}
+                                                        disabled={disabled || startMax === 0}
+                                                        onChange={(event) => {
+                                                            const value = Number(event.target.value);
+                                                            if (index === 0) {
+                                                                onMusicStart(value, Date.now(), duration);
+                                                            } else {
+                                                                onMusicStartAt(index, value, Date.now(), duration);
+                                                            }
+                                                        }}
+                                                    />
+                                                    <span className={classes.percent}>{t("makerMusicStartValue", {seconds: startValue})}</span>
+                                                </label>
+                                                <div className={classes.track}>
+                                                    {index === 0 && <p className={classes.hint}>{t("makerMusicStartHint")}</p>}
+                                                    <button
+                                                        className={classes.small}
+                                                        disabled={disabled || previewUrl === null}
+                                                        aria-label={t(startPreviewing ? "musicStartPreviewStopAria" : "musicStartPreviewAria")}
+                                                        onClick={() => {
+                                                            if (previewUrl !== null) {
+                                                                preview.toggleFrom(previewUrl, startValue);
+                                                            }
+                                                        }}
+                                                    >
+                                                        {t(startPreviewing ? "musicPreviewStop" : "musicStartPreview")}
+                                                    </button>
+                                                </div>
+                                            </>
+                                        )}
+                                    </div>
+                                );
+                            })}
+                        </>
+                    )}
                     {doc.music.kind !== "none" && (
                         <label className={classes.sliderRow} htmlFor="qy-music-volume">
                             {t("makerMusicVolume")}
@@ -400,40 +505,6 @@ export const SettingsPanel = function SettingsPanel({doc, resolvedAspect, disabl
                             />
                             <span className={classes.percent}>{`${Math.round(doc.musicVolume * 100)}%`}</span>
                         </label>
-                    )}
-                    {doc.music.kind !== "none" && musicDuration > 0 && (
-                        <>
-                            <label className={classes.sliderRow} htmlFor="qy-music-start">
-                                {t("makerMusicStart")}
-                                <input
-                                    id="qy-music-start"
-                                    className={classes.slider}
-                                    type="range"
-                                    min={0}
-                                    max={startMax}
-                                    step={1}
-                                    value={startValue}
-                                    disabled={disabled || startMax === 0}
-                                    onChange={(event) => onMusicStart(Number(event.target.value), Date.now(), musicDuration)}
-                                />
-                                <span className={classes.percent}>{t("makerMusicStartValue", {seconds: startValue})}</span>
-                            </label>
-                            <div className={classes.track}>
-                                <p className={classes.hint}>{t("makerMusicStartHint")}</p>
-                                <button
-                                    className={classes.small}
-                                    disabled={disabled || startPreviewUrl === null}
-                                    aria-label={t(startPreviewing ? "musicStartPreviewStopAria" : "musicStartPreviewAria")}
-                                    onClick={() => {
-                                        if (startPreviewUrl !== null) {
-                                            preview.toggleFrom(startPreviewUrl, startValue);
-                                        }
-                                    }}
-                                >
-                                    {t(startPreviewing ? "musicPreviewStop" : "musicStartPreview")}
-                                </button>
-                            </div>
-                        </>
                     )}
                     {doc.music.kind !== "none" && (
                         <>

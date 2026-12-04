@@ -1,6 +1,6 @@
 import {framedItem} from "../framing";
 import {CANVAS_SIZE, cellAspect, coverCropLoss, layoutFrames} from "../layout";
-import {CURRENT_FORMAT_VERSION, KNOWN_LOOKS, type Look, type Asset, type AssetSource, type AspectRatio, type Bgm, type Direction, type Enter, type Fit, type Item, type Manifest, type Motion, type Page, type PageCaption, type TitleCard, type TransitionIn} from "../manifest";
+import {CURRENT_FORMAT_VERSION, MULTI_BGM_FORMAT_VERSION, KNOWN_LOOKS, type Look, type Asset, type AssetSource, type AspectRatio, type Bgm, type BgmTrack, type Direction, type Enter, type Fit, type Item, type Manifest, type Motion, type Page, type PageCaption, type TitleCard, type TransitionIn} from "../manifest";
 import {createRng, type Rng} from "./rng";
 import {MAX_CAPTION_LENGTH, planProblems, type EnterChoice, type ItemPlan, type KenBurns, type PagePlan} from "./plan";
 import {findTemplate, type Template} from "./templates";
@@ -101,6 +101,11 @@ export interface GenerateOptions {
     /** 随机种子：相同输入和种子必定生成相同的清单（除 id 与 createdAt） */
     seed: number;
     music?: MusicInput;
+    /**
+     * 多首顺序配乐。有则优先于 music。
+     * 一首时仍写格式 0.5；多于一首时写格式 0.6 与 bgm.tracks。
+     */
+    musicPlaylist?: readonly MusicInput[];
     /** 整片的视频原声音量（0 到 1），写进清单 videoVolume；缺省时有配乐为 0，没有配乐为 1 */
     videoVolume?: number;
     /** 为 true 时保持 media 的传入顺序，不按拍摄时间排序（用户手动调整过顺序） */
@@ -344,6 +349,22 @@ interface Draft {
     clipStart?: number;
 }
 
+/** 实际写入的配乐列表：musicPlaylist 优先，否则 music 一首 */
+export const musicListOf = function musicListOf(options: Pick<GenerateOptions, "music" | "musicPlaylist">): readonly MusicInput[] {
+    if (options.musicPlaylist && options.musicPlaylist.length > 0) {
+        return options.musicPlaylist;
+    }
+    return options.music ? [options.music] : [];
+};
+
+/** 各段从起点起可播时长之和；跟曲或判断是否循环时用 */
+export const musicPlaylistPlayableSeconds = function musicPlaylistPlayableSeconds(tracks: readonly Pick<MusicInput, "duration" | "start">[]): number {
+    return tracks.reduce((sum, track) => {
+        const start = Math.max(0, track.start ?? 0);
+        return sum + Math.max(0, track.duration - start);
+    }, 0);
+};
+
 const validateInput = function validateInput(options: GenerateOptions): Template {
     if (options.media.length === 0) {
         throw new GenerateError("no-media", "at least one media file is required");
@@ -374,9 +395,14 @@ const validateInput = function validateInput(options: GenerateOptions): Template
             throw new GenerateError("invalid-media", `${m.id}: a video needs a positive duration`);
         }
     }
+    const playlist = musicListOf(options);
+    const musicIds = new Set(playlist.map((track) => track.id));
+    if (musicIds.size !== playlist.length) {
+        throw new GenerateError("duplicate-media-id", "music playlist has duplicate asset ids");
+    }
     if (options.titleCard) {
         const card = options.titleCard;
-        if (ids.has(card.id) || card.id === options.music?.id) {
+        if (ids.has(card.id) || musicIds.has(card.id)) {
             throw new GenerateError("duplicate-media-id", `title card id ${card.id} collides with another asset id`);
         }
         ids.add(card.id);
@@ -386,7 +412,7 @@ const validateInput = function validateInput(options: GenerateOptions): Template
     }
     if (options.captions) {
         for (const caption of options.captions.values()) {
-            if (ids.has(caption.id) || caption.id === options.music?.id) {
+            if (ids.has(caption.id) || musicIds.has(caption.id)) {
                 throw new GenerateError("duplicate-media-id", `caption asset id ${caption.id} collides with another asset`);
             }
             ids.add(caption.id);
@@ -398,16 +424,19 @@ const validateInput = function validateInput(options: GenerateOptions): Template
             }
         }
     }
-    if (options.music && ids.has(options.music.id)) {
-        throw new GenerateError("duplicate-media-id", `music id ${options.music.id} collides with a media id`);
+    for (const track of playlist) {
+        if (ids.has(track.id)) {
+            throw new GenerateError("duplicate-media-id", `music id ${track.id} collides with a media id`);
+        }
+        if (!(track.duration > 0)) {
+            throw new GenerateError("invalid-media", "music duration must be positive");
+        }
     }
-    if (options.music && !(options.music.duration > 0)) {
-        throw new GenerateError("invalid-media", "music duration must be positive");
-    }
+    const firstMusic = playlist[0];
     const volumes = [
         ["videoVolume", options.videoVolume],
-        ["music volume", options.music?.volume],
-        ["music duck", options.music?.duck],
+        ["music volume", firstMusic?.volume],
+        ["music duck", firstMusic?.duck],
     ] as const;
     for (const [name, value] of volumes) {
         if (value !== undefined && !(value >= 0 && value <= 1)) {
@@ -595,8 +624,9 @@ export const generateManifest = function generateManifest(options: GenerateOptio
     const fixedMs = drafts.filter((d) => d.fixed).reduce((s, d) => s + d.baseMs, 0);
     const autoMs = drafts.filter((d) => !d.fixed).reduce((s, d) => s + d.baseMs, 0);
     let scale = 1;
-    if (options.music && autoMs > 0 && !fitting) {
-        const musicMs = options.music.duration * 1000;
+    const playlist = musicListOf(options);
+    if (playlist.length > 0 && autoMs > 0 && !fitting) {
+        const musicMs = musicPlaylistPlayableSeconds(playlist) * 1000;
         scale = Math.min(GENERATOR_LIMITS.maxScale, Math.max(GENERATOR_LIMITS.minScale, (musicMs - fixedMs) / autoMs));
     }
     const durationsMs = drafts.map((d) => d.fixed ? d.baseMs : Math.round(d.baseMs * scale));
@@ -678,32 +708,44 @@ export const generateManifest = function generateManifest(options: GenerateOptio
     });
 
     let bgm: Bgm | undefined;
-    if (options.music) {
-        const music = options.music;
-        assets.push({
-            id: music.id,
-            type: "audio",
-            src: music.src,
-            mimeType: music.mimeType,
-            source: music.source,
-            duration: music.duration,
-            ...music.title !== undefined && {title: music.title},
-            ...music.license !== undefined && {license: music.license},
-        });
+    let formatVersion = CURRENT_FORMAT_VERSION;
+    if (playlist.length > 0) {
+        for (const music of playlist) {
+            assets.push({
+                id: music.id,
+                type: "audio",
+                src: music.src,
+                mimeType: music.mimeType,
+                source: music.source,
+                duration: music.duration,
+                ...music.title !== undefined && {title: music.title},
+                ...music.license !== undefined && {license: music.license},
+            });
+        }
+        const first = playlist[0]!;
         const filmSeconds = totalMs / 1000;
-        bgm = {
+        const playable = musicPlaylistPlayableSeconds(playlist);
+        // 影片比歌单可播总长还长时循环整表；跟曲时允许 2 秒误差
+        const loop = fitting ? filmSeconds > playable + 2 : filmSeconds > playable + 1e-6;
+        const tracks: BgmTrack[] = playlist.map((music) => ({
             assetId: music.id,
-            volume: music.volume ?? 1,
-            // 影片比音乐长（音乐偏短）时循环；影片比音乐短时在影片结束处淡出（PRD A-04）
-            // 跟曲时允许 2 秒误差，避免刚好比整首长一点点就从头循环
-            loop: fitting ? filmSeconds > music.duration + 2 : filmSeconds > music.duration + 1e-6,
+            start: music.start ?? 0,
+        }));
+        bgm = {
+            assetId: first.id,
+            volume: first.volume ?? 1,
+            loop,
             fadeIn: round3(Math.min(GENERATOR_LIMITS.bgmFadeInSeconds, filmSeconds / 2)),
             fadeOut: round3(Math.min(GENERATOR_LIMITS.bgmFadeOutSeconds, filmSeconds / 2)),
             // 总是写出来：重新打开时据此区分“关掉了压低”和“旧包没有这个字段”
-            duck: music.duck ?? 1,
-            // 总是写出来：重新打开时还原起点；缺省 0 与旧包行为一致
-            start: music.start ?? 0,
+            duck: first.duck ?? 1,
+            // 总是写出来：重新打开时还原起点；多首时与 tracks[0].start 相同
+            start: first.start ?? 0,
+            ...tracks.length > 1 && {tracks},
         };
+        if (tracks.length > 1) {
+            formatVersion = MULTI_BGM_FORMAT_VERSION;
+        }
     }
 
     if (options.titleCard) {
@@ -730,7 +772,7 @@ export const generateManifest = function generateManifest(options: GenerateOptio
     const defaultTitle = defaultFilmTitle(ordered.map((item) => item.capturedAt), options.defaultTitleWord);
 
     return {
-        formatVersion: CURRENT_FORMAT_VERSION,
+        formatVersion,
         id: options.id ?? randomId(),
         title: options.title !== undefined ? options.title : defaultTitle,
         createdAt: options.createdAt ?? new Date().toISOString(),

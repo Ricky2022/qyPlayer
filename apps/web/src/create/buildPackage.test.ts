@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest";
 import {openPackage} from "@qyplayer/qyp";
-import {buildPackage, type MediaEntry} from "./buildPackage";
+import {buildPackage, type MediaEntry, type MusicEntry} from "./buildPackage";
 
 const original = (mimeType: string) => ({mimeType, source: {mimeType, transcoded: false}});
 const MP4 = "video/mp4; codecs=\"avc1.640028, mp4a.40.2\"";
@@ -77,6 +77,32 @@ describe("buildPackage", () => {
         expect((await buildPackage({...base, musicStart: 20})).manifest.bgm?.start).toBe(20);
         expect((await buildPackage({...base, musicStart: 200})).manifest.bgm?.start).toBe(59);
         expect((await buildPackage(base)).manifest.bgm?.start).toBe(0);
+    });
+
+    it("多首配乐写格式 0.6、tracks，并放入多个音频文件", async () => {
+        const media = [photo("a.jpg", 1600, 1067), photo("b.jpg", 1600, 1067), photo("c.jpg", 1600, 1067)];
+        const entry = (name: string): MusicEntry => ({blob: new Blob([name]), mimeType: "audio/mpeg", duration: 30, title: name});
+        const {blob, manifest} = await buildPackage({
+            media,
+            musicPlaylist: [
+                {entry: entry("a"), start: 0},
+                {entry: entry("b"), start: 0},
+                {entry: entry("c"), start: 0},
+            ],
+            templateId: "clean",
+            seed: 1,
+        });
+        expect(manifest.formatVersion).toBe("0.6");
+        expect(manifest.bgm?.tracks).toEqual([
+            {assetId: "bgm", start: 0},
+            {assetId: "bgm2", start: 0},
+            {assetId: "bgm3", start: 0},
+        ]);
+        const opened = await openPackage(blob);
+        expect(await (await opened.readBlob("audio/bgm.mp3")).text()).toBe("a");
+        expect(await (await opened.readBlob("audio/bgm2.mp3")).text()).toBe("b");
+        expect(await (await opened.readBlob("audio/bgm3.mp3")).text()).toBe("c");
+        await opened.close();
     });
 
     it("is deterministic for the same input and seed apart from id and time", async () => {

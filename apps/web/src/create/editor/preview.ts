@@ -1,13 +1,15 @@
 // 预览用的内存包：与保存的包使用同一份清单生成逻辑，但不打 ZIP，素材直接取自编辑状态（3A.10）。
 import type {Manifest} from "@qyplayer/core";
 import {QypError, type OpenedPackage} from "@qyplayer/qyp";
-import {planPackageWithTitle, type BlobFile, type BuildOptions, type MusicEntry, type RenderTitleImage} from "../buildPackage";
+import {planPackageWithTitle, type BlobFile, type BuildOptions, type MusicEntry, type MusicPlaylistEntry, type RenderTitleImage} from "../buildPackage";
 import {pagesToPlan} from "./pages";
 import {DUCKED_MUSIC_GAIN, musicPlayableSeconds, selectedMedia, type EditorDoc} from "./state";
 
 export interface PreviewOptions {
-    /** 已读出的配乐文件；内置曲目由调用方先加载好再传入 */
+    /** 已读出的配乐文件；内置曲目由调用方先加载好再传入（单首） */
     music?: MusicEntry;
+    /** 多首时用歌单；有则优先于 music */
+    musicPlaylist?: readonly MusicPlaylistEntry[];
     /** 默认标题里“日期 + 词”的词，按界面语言传入 */
     defaultTitleWord?: string;
     /** 画片头标题图片的函数；缺省用真实的画布，测试里换成假的 */
@@ -74,7 +76,11 @@ export const createPreviewPackage = async function createPreviewPackage(doc: Edi
     const {manifest, files} = await planPackageWithTitle(
         {
             ...buildOptionsOf(doc),
-            ...options.music && {music: options.music},
+            ...options.musicPlaylist && options.musicPlaylist.length > 0
+                ? {musicPlaylist: options.musicPlaylist}
+                : options.music
+                    ? {music: options.music}
+                    : {},
             // eslint-disable-next-line @typescript-eslint/strict-boolean-expressions
             ...options.defaultTitleWord && {defaultTitleWord: options.defaultTitleWord},
         },

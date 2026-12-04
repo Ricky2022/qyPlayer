@@ -33,6 +33,8 @@ export interface AppearanceMatchInput {
     } | {
         kind: "custom";
     };
+    /** 有追加曲目时不算选中某一套外观（外观只对应一首内置曲） */
+    extraMusic?: readonly unknown[];
 }
 
 /** 精选组合；顺序即设置面板里的顺序 */
@@ -140,8 +142,11 @@ const musicMatchesPack = function musicMatchesPack(music: AppearanceMatchInput["
     return music.kind === "builtin" && music.trackId === pack.trackId;
 };
 
-/** 当前设置是否就是这一套（自定义配乐时只比模板和滤镜） */
+/** 当前设置是否就是这一套（自定义配乐时只比模板和滤镜；有顺序追加曲时不算） */
 export const appearanceMatches = function appearanceMatches(doc: AppearanceMatchInput, pack: AppearancePack): boolean {
+    if ((doc.extraMusic?.length ?? 0) > 0 && !musicKeptForAppearance(doc.music)) {
+        return false;
+    }
     return doc.templateId === pack.templateId && doc.look === pack.look && musicMatchesPack(doc.music, pack);
 };
 

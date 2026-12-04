@@ -1,7 +1,7 @@
 import {useEffect, useRef, useState} from "react";
 import {defaultFilmTitle, type Manifest} from "@qyplayer/core";
 import {PlaybackController} from "../player/PlaybackController";
-import {resolveMusic} from "./editor/music";
+import {resolveMusicPlaylist} from "./editor/music";
 import {createPreviewPackage, type MemoryPackage} from "./editor/preview";
 import {DUCKED_MUSIC_GAIN, selectedMedia, type EditorDoc} from "./editor/state";
 import {renderTitleCard} from "./titleCard";
@@ -135,6 +135,9 @@ export const usePreview = function usePreview(doc: EditorDoc, defaultTitleWord: 
             manifest.bgm.volume = musicVolume;
             manifest.bgm.duck = duckMusic ? DUCKED_MUSIC_GAIN : 1;
             manifest.bgm.start = musicStart;
+            if (manifest.bgm.tracks && manifest.bgm.tracks[0]) {
+                manifest.bgm.tracks[0].start = musicStart;
+            }
         }
     };
 
@@ -153,7 +156,11 @@ export const usePreview = function usePreview(doc: EditorDoc, defaultTitleWord: 
         const timer = setTimeout(() => {
             void (async () => {
                 try {
-                    const musicEntry = await resolveMusic(music);
+                    const playlist = await resolveMusicPlaylist({
+                        music,
+                        musicStart: audioRef.current.musicStart,
+                        extraMusic: doc.extraMusic,
+                    });
                     if (cancelled) {
                         return;
                     }
@@ -167,6 +174,8 @@ export const usePreview = function usePreview(doc: EditorDoc, defaultTitleWord: 
                             look,
                             length,
                             music,
+                            musicStart: audioRef.current.musicStart,
+                            extraMusic: doc.extraMusic,
                             seed,
                             pages,
                             coverPageIndex: coverRef.current,
@@ -174,9 +183,14 @@ export const usePreview = function usePreview(doc: EditorDoc, defaultTitleWord: 
                             subtitle: subtitleRef.current,
                             showTitle,
                             fitMusic,
-                            ...audioRef.current,
+                            musicVolume: audioRef.current.musicVolume,
+                            videoVolume: audioRef.current.videoVolume,
+                            duckMusic: audioRef.current.duckMusic,
                         },
-                        {...musicEntry && {music: musicEntry}, defaultTitleWord},
+                        {
+                            ...playlist && playlist.length > 0 && {musicPlaylist: playlist},
+                            defaultTitleWord,
+                        },
                     );
                     const controller = await PlaybackController.create(opened);
                     if (cancelled) {
@@ -189,6 +203,7 @@ export const usePreview = function usePreview(doc: EditorDoc, defaultTitleWord: 
                         fitMusic,
                         music,
                         musicStart: audioRef.current.musicStart,
+                        extraMusic: doc.extraMusic,
                     });
                     const defaultTitle = defaultFilmTitle(chosen.map((item) => item.capturedAt), defaultTitleWord);
                     const next: PreviewResult = {controller, manifest, defaultTitle, opened, card: {busy: false, stale: false}};
@@ -221,6 +236,7 @@ export const usePreview = function usePreview(doc: EditorDoc, defaultTitleWord: 
         look,
         length,
         music,
+        doc.extraMusic,
         seed,
         showTitle,
         hasTitleText,
